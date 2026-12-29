@@ -2,9 +2,11 @@
 
 **让 AI 研究员一起追问，看看哪条证据改变了决定。** 用一枚 OpenAI API Key 启动团队，在实时看板上看他们分工、讨论、修正假设，或保留分歧。
 
-[![爽约少了一半，空座呢？两名研究员重新审视图书馆预约提醒试点的成效。点击打开有声短片。](docs/media/preview.webp)](https://raw.githubusercontent.com/Bui1dMySea/codex-swarm/main/docs/media/codex-swarm.mp4)
+[![爽约少了一半，空座呢？两名研究员重新审视图书馆预约提醒试点的成效。点击打开有声短片。](docs/media/preview.webp)](https://cdn.jsdelivr.net/gh/Bui1dMySea/codex-swarm@de00a30/docs/media/codex-swarm.mp4)
 
-[▶ 有声短片《空座呢？》 · 24 秒](https://raw.githubusercontent.com/Bui1dMySea/codex-swarm/main/docs/media/codex-swarm.mp4)　真实看板录制，片中两位负责人和四名成员的对话、试点数据均为模拟。
+[▶ 播放《空座呢？》 · 24 秒](https://cdn.jsdelivr.net/gh/Bui1dMySea/codex-swarm@de00a30/docs/media/codex-swarm.mp4) · [下载有声 MP4](https://raw.githubusercontent.com/Bui1dMySea/codex-swarm/main/docs/media/codex-swarm.mp4)
+
+短片录自真实看板。两位负责人和四名成员的对话及试点数据均为模拟。
 
 [快速开始](#快速开始) · [换成自己的问题](#换成自己的问题) · [协作看板](docs/board.md) · [接入已有环境](docs/setup.md)
 
