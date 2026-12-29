@@ -1,3 +1,5 @@
+<p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a></p>
+
 <h1 align="center"><img src="docs/media/fox.svg" alt="" width="44" height="44" align="middle"> codex-swarm</h1>
 <p align="center"><strong>多 Agent 高效协作 Swarm</strong></p>
 <p align="center"><a href="docs/quickstart.md">使用指南</a>　·　<a href="examples/openai.json">示例计划</a>　·　<a href="docs/board.md">协作看板</a>　·　<a href="docs/sdk.md">SDK 与缓存</a></p>
