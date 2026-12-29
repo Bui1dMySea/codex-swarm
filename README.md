@@ -4,10 +4,6 @@
 
 <a href="https://cdn.jsdelivr.net/gh/Bui1dMySea/codex-swarm@de00a30/docs/media/codex-swarm.mp4"><img src="docs/media/preview.webp" width="100%" alt="爽约少了一半，空座呢？点击播放 codex-swarm 有声演示"></a>
 
-<p align="center"><a href="https://cdn.jsdelivr.net/gh/Bui1dMySea/codex-swarm@de00a30/docs/media/codex-swarm.mp4">▶ 爽约少了一半，空座呢？</a> · 24 秒 · 真实看板，模拟案例</p>
-
-<p align="center"><a href="docs/cache-benchmark.md"><strong>⚡ 双通道缓存实测</strong></a>　3 位 Agent · 35 次请求　｜　团队全程 <strong>94.46%</strong>　｜　去首轮 <strong>97.02%</strong></p>
-
 ## 🚀 Quick Start
 
 **图书馆只有一次试点机会，怎么判断预约提醒有没有用？** 用这个问题跑一轮，看看两位研究员各自会怎么设计实验。
@@ -164,7 +160,7 @@ RUN_ID="替换为运行ID"
 
 [调度器源码](scripts/pool.py) · [SDK 适配](scripts/sdk_worker.py) · [用量统计口径](docs/sdk.md#验收)
 
-## 📊 Cache Benchmark
+### ⚡ 双通道缓存实测
 
 一位负责人和两位成员连续研究六个相互依赖的问题。优化组共调用 **35 次**，586,963 个输入 Token 中有 **554,442 个命中缓存**。
 
