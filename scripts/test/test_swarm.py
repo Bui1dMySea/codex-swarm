@@ -219,6 +219,8 @@ class Conversation(unittest.TestCase):
             self.assertEqual([first["tokens"], second["tokens"]], [14, 18])
             calls = client.call.call_args_list
             self.assertFalse(calls[1].kwargs["config"]["features.shell_tool"])
+            self.assertFalse(calls[1].kwargs["config"]["features.code_mode"])
+            self.assertFalse(calls[1].kwargs["config"]["features.code_mode_host"])
             self.assertEqual(calls[1].kwargs["config"]["project_doc_max_bytes"], 0)
             for call in calls[2:]:
                 self.assertEqual(

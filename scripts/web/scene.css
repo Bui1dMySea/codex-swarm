@@ -290,3 +290,34 @@ header button[aria-expanded=true] svg .pane{fill:currentColor;opacity:.6}
 #panel .report-table :is(td,th)+:is(td,th){border-left:1px solid var(--line)}
 #panel .prose>:first-child{margin-top:0}
 #panel .prose>:last-child{margin-bottom:0}
+
+#libraryOpen{color:var(--blue);padding:5px 8px;background:#233255}
+#library{width:min(650px,94vw);max-height:84dvh;padding:0;color:var(--ink);background:var(--panel);border:1px solid #3c5176;border-radius:16px;box-shadow:0 24px 80px #03071499}
+#library[open]{display:flex;flex-direction:column}
+#library::backdrop{background:#060c1dbb}
+#library>.row{padding:19px 23px 12px}
+#library h2{font-size:21px;margin-top:3px}
+#libraryProject{overflow-wrap:anywhere}
+#libraryFilters{padding:0 22px;border-bottom:1px solid var(--line);gap:20px}
+#libraryFilters[hidden]{display:none}
+#libraryFilters button{color:var(--muted);padding:10px 0;border-bottom:2px solid transparent;font-size:14px}
+#libraryFilters [aria-pressed=true]{color:var(--ink);border-color:var(--mint)}
+#libraryItems{overflow:auto;overscroll-behavior:contain;padding:14px 22px 26px;min-height:135px;overflow-wrap:anywhere}
+#libraryItems details+details{border-top:1px solid var(--line)}
+#libraryItems summary{padding:14px 0;cursor:pointer}
+#libraryItems summary small:last-child{display:block;margin:4px 0 0 17px}
+#libraryItems p{white-space:pre-wrap;line-height:1.7;margin:0 0 18px 17px}
+#libraryItems .textbtn{color:var(--blue);text-align:left;padding:0 0 14px 17px}
+#libraryItems .withdrawn{color:var(--orange)}
+@media(max-width:480px){#libraryFilters{gap:12px;padding-inline:14px}#libraryFilters button{font-size:13px}#libraryItems{padding-inline:14px}}
+
+.workLine{display:flex;align-items:flex-start;gap:10px;width:100%;padding:13px 0;border-bottom:1px solid var(--line);text-align:left;overflow-wrap:anywhere}
+.workLine>span:last-child{flex:1;min-width:0;display:flex;gap:4px 8px;flex-wrap:wrap;align-items:baseline}
+.workLine b,.workLine time{font-size:12px;font-weight:500;color:var(--muted)}
+.workLine b[data-mode=active]{color:var(--mint)}
+.workLine b[data-mode=alert]{color:var(--orange)}
+.workLine time{margin-left:auto;font-variant-numeric:tabular-nums}
+.workLine .what,.workLine small{flex-basis:100%;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.55}
+.workLine .what{color:#dbe6ff}
+.workLine small{color:var(--muted)}
+button.workLine:hover .what,button.workLine:focus-visible .what{color:var(--mint)}

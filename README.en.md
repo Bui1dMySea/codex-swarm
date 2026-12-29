@@ -83,6 +83,7 @@ One `codex session` can oversee multiple tasks at once. Each task has its own le
 - **Direct communication** — Leads and members can ask follow-up questions, share evidence, and agree on a division of work without a relay.
 - **Shared research** — Agents revise questions and conclusions together. Version history preserves earlier findings and competing explanations.
 - **Persistent sessions** — Each agent has its own context. Members sleep after handing off their work and can resume the same conversation when a follow-up arrives.
+- **[Project library and workflows](docs/workspace.md)** — Pin reviewed results, share guidance with selected leads, and trigger repeatable plans from local events or timers.
 - **Parallel scheduling** — Run multiple tasks concurrently with independent rosters, messages, and budgets.
 - **Live dashboard** — See who owns each assignment, follow status changes, replay conversations, and inspect token usage per agent.
 - **Prompt caching** — Track cache hits per agent. In a [dual-provider benchmark](docs/cache-benchmark.md) with 3 agents and 35 requests, **94.46%** of input tokens were cached across the full run, or **97.02%** excluding each agent's first request.

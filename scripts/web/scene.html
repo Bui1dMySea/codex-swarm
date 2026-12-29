@@ -1,7 +1,7 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>一休 Swarm · 协作现场</title>
 <link rel="preload" href="/api/projects" as="fetch" crossorigin><link rel="modulepreload" href="/live.js"><link rel="stylesheet" href="/scene.css"><script type="module" src="/scene.js"></script><body>
 <header><button class="button" id="openTasks" aria-controls="left">任务</button><div class="brand flex" id="brand"></div><span class="crumb sub" id="crumb"></span><div id="stamp"></div><button class="button" id="openInfo" aria-controls="right">详情</button></header>
-<main><aside id="left"><div class="row"><h2>我的任务</h2><button id="hideTasks" class="button">关闭</button></div><div class="task-tools"><div class="search" id="searchbox"><input type="search" id="search" placeholder="搜索任务" aria-label="搜索任务"></div><select id="taskFilter" aria-label="筛选任务状态"><option value="all">全部</option><option value="active">进行中</option><option value="open">未结束</option><option value="ended">已结束</option></select></div><div id="projects"></div></aside>
+<main><aside id="left"><div class="row"><h2>我的任务</h2><button class="button" id="libraryOpen" disabled aria-haspopup="dialog">项目库</button><button id="hideTasks" class="button">关闭</button></div><div class="task-tools"><div class="search" id="searchbox"><input type="search" id="search" placeholder="搜索任务" aria-label="搜索任务"></div><select id="taskFilter" aria-label="筛选任务状态"><option value="all">全部</option><option value="active">进行中</option><option value="open">未结束</option><option value="ended">已结束</option></select></div><div id="projects"></div></aside>
 <section id="stage"><div id="sky" aria-hidden="true"><canvas></canvas><canvas></canvas></div><div id="problem" role="status" hidden><span id="problemText"></span><button id="retry" class="button">重试</button></div><div id="heading"><div><select id="stages" aria-label="切换任务阶段" hidden></select><h1>正在读取任务</h1><div id="scope"><span id="everyone" hidden>全队</span><button id="reset" hidden>返回全队</button><div id="sub"></div></div></div><div class="row"><nav><button id="sceneMode" class="button">协作现场</button><button id="history" class="button">交互历史</button></nav><small class="heroTime"></small></div></div>
 <div id="scroll"><div id="frame"><div id="scene"><svg id="links" aria-hidden="true"></svg><div id="nodes"></div><button id="bubble" hidden></button></div></div></div>
 <div id="control" class="row"><div id="key"></div>
@@ -18,4 +18,15 @@
 <button id="zoomFit" title="自动适配画布">适配</button>
 </div><button id="auto" class="button" title="恢复默认布局" aria-label="恢复默认布局" hidden></button><button id="play" class="button" disabled>回放交流</button></div></div></section>
 <aside id="right"><div id="tabs" class="flex"><button id="overview">任务概览</button><button id="mail">交流记录</button><button id="updates" hidden title="查看最新内容">有新进展</button><button id="hideInfo">关闭</button></div><div id="panel"></div></aside></main>
+<dialog id="library" aria-labelledby="libraryTitle">
+  <div class="row"><div><small id="libraryProject"></small><h2 id="libraryTitle">项目库</h2></div>
+    <form method="dialog"><button class="button" autofocus>关闭</button></form>
+  </div>
+  <div id="libraryFilters" class="flex" role="group" aria-label="类型">
+    <button data-kind="artifact" aria-pressed="true">成果</button>
+    <button data-kind="template" aria-pressed="false">带教模板</button>
+    <button data-kind="flow" aria-pressed="false">工作流</button>
+  </div>
+  <div id="libraryItems" aria-live="polite"></div>
+</dialog>
 </body></html>

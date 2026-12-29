@@ -1,9 +1,96 @@
 """Read-only view of an existing run. The dispatcher owns all state transitions."""
 
 import json
+import os
+import re
+import sys
+from datetime import datetime
 from functools import lru_cache
 
 import flow
+
+
+@lru_cache(maxsize=32)
+def _day_files(directory, stamp):
+    with os.scandir(directory) as entries:
+        return {entry.name[-42:-6]: directory / entry.name for entry in entries
+                if entry.name.startswith("rollout-") and entry.name.endswith(".jsonl")
+                and not entry.is_symlink()}
+
+
+@lru_cache(maxsize=256)
+def _last_tool(file, stamp, cwd, thread):
+    """Bounded local lookup. Only return the tool state and timestamp."""
+    with file.open("rb") as stream:
+        header = json.loads(stream.readline(1024 * 1024))
+        meta = header["payload"]
+        if header["type"] != "session_meta" or meta["id"] != thread or meta["cwd"] != str(cwd):
+            return None
+        offset = stream.tell()
+        start = max(offset, stream.seek(0, os.SEEK_END) - 256 * 1024)
+        stream.seek(start)
+        lines = stream.read(256 * 1024).split(b"\n")[:-1]
+    last = result = None
+    for line in lines:
+        if not line.startswith(b'{"timestamp":') or b'"type":"response_item"' not in line[:100]:
+            continue
+        if b'"type":"custom_tool_call"' in line[:145]:
+            item = json.loads(line)
+            if item["payload"].get("name") == "exec":
+                last = item
+        elif last and b'"type":"custom_tool_call_output"' in line[:145]:
+            item = json.loads(line)
+            if item["payload"].get("call_id") == last["payload"].get("call_id"):
+                output = item["payload"].get("output")
+                text = output[0].get("text", "") if isinstance(output, list) and output else ""
+                label = ("脚本运行失败" if text.startswith("Script failed") else
+                         "脚本运行完成" if text.startswith("Script completed") else "工具已返回")
+                last = None
+                result = label, datetime.fromisoformat(item["timestamp"]).timestamp()
+    if last:
+        return "正在运行脚本", datetime.fromisoformat(last["timestamp"]).timestamp()
+    return result
+
+
+def live_tools(path, view):
+    """Augment active desktop sessions only. A missing local trace is normal."""
+    if view["closed"]:
+        return
+    for key, agent in view["agents"].items():
+        pending = agent["state"] == "uncertain" and agent.get("feedback") == "WebSocketTimeoutException"
+        if ((agent["state"] != "running" and not pending) or agent.get("testing") or not agent.get("started_at")
+                or agent["source"] not in ("tal", "openai")):
+            continue
+        cwd = path / ".actors" / key / ".owner"
+        try:
+            checkpoint = cwd / ".swarm-session.json"
+            if cwd.resolve() != cwd or checkpoint.is_symlink():
+                continue
+            thread = json.loads(checkpoint.read_text()).get("thread_id", "")
+            if not re.fullmatch(r"[a-f0-9-]{36}", thread):
+                continue
+            day = datetime.fromtimestamp(view["created"]).strftime("%Y/%m/%d")
+            directory = flow.ROOT / ".codex" / "sessions" / day
+            if directory.resolve() != directory:
+                continue
+            file = _day_files(directory, directory.stat().st_mtime_ns).get(thread)
+            if not file or file.is_symlink():
+                continue
+            tool = _last_tool(file, file.stat().st_mtime_ns, cwd, thread)
+            row = view["activity"][key]
+            if tool and tool[1] >= max(agent["started_at"], row["at"] or 0):
+                if pending:
+                    # A tool event cannot confirm delivery of a late model reply.
+                    step = "已启动脚本" if tool[0] == "正在运行脚本" else tool[0]
+                    row.update(last=f"后台{step}，最终回复待核对", at=tool[1])
+                elif tool[0] == "正在运行脚本":
+                    row.update(phase=tool[0], at=tool[1])
+                else:
+                    row.update(last=tool[0], at=tool[1])
+        except FileNotFoundError:
+            continue  # The first turn may still be starting.
+        except (ValueError, KeyError, OSError, TypeError, AttributeError) as exc:
+            print(f"tool status {key}: {type(exc).__name__}", file=sys.stderr)
 
 
 @lru_cache(maxsize=256)

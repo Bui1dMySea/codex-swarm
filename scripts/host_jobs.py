@@ -26,9 +26,64 @@ def checked(file, expected):
     return data
 
 
+def validate_recipe(flow, key, job):
+    import project
+
+    if (
+        not NAME.fullmatch(key)
+        or set(job) - {"options", "requires"}
+        != {
+            "script",
+            "pins",
+            "input",
+            "description",
+            "metrics",
+            "seconds",
+            "memory_mb",
+        }
+        or type(job["seconds"]) is not int
+        or not 1 <= job["seconds"] <= 43200
+        or type(job["memory_mb"]) is not int
+        or not 64 <= job["memory_mb"] <= 98304
+        or type(job["metrics"]) is not list
+        or not 1 <= len(job["metrics"]) <= 64
+        or not all(NAME.fullmatch(m) for m in job["metrics"])
+        or not 1 <= len(job["description"]) <= 240
+        or job["script"] not in job["pins"]
+    ):
+        raise ValueError("invalid recipe")
+    for file in job.get("requires", []):
+        q = Path(file)
+        if (
+            not q.is_absolute()
+            or q.name != "receipt.json"
+            or q.resolve() != q
+            or q.parent.parent.name != WORK
+            or not q.is_relative_to(flow.RUNS)
+        ):
+            raise ValueError("invalid host dependency")
+    options = job.get("options", {})
+    if (
+        not isinstance(options, dict)
+        or len(options) > 24
+        or any(
+            not NAME.fullmatch(k)
+            or not isinstance(v, list)
+            or not 1 <= len(v) <= 64
+            or not all(isinstance(x, str) and NAME.fullmatch(x) for x in v)
+            for k, v in options.items()
+        )
+    ):
+        raise ValueError("invalid host options")
+    project.safe_text(job["description"])
+    for name, digest in job["pins"].items():
+        if not Path(name).is_relative_to(flow.ROOT):
+            raise ValueError("recipe outside workspace")
+        checked(Path(name), digest)
+
+
 def bind(flow, path, spec):
     import owner
-    import project
 
     with flow.lock(path), flow.gate(path):
         plan, rows = flow.load(path)
@@ -59,57 +114,7 @@ def bind(flow, path, spec):
             import research
             research.validate(flow, spec["research"])
         for key, job in spec["jobs"].items():
-            if (
-                not NAME.fullmatch(key)
-                or set(job) - {"options", "requires"}
-                != {
-                    "script",
-                    "pins",
-                    "input",
-                    "description",
-                    "metrics",
-                    "seconds",
-                    "memory_mb",
-                }
-                or type(job["seconds"]) is not int
-                or not 1 <= job["seconds"] <= 43200
-                or type(job["memory_mb"]) is not int
-                or not 64 <= job["memory_mb"] <= 98304
-                or type(job["metrics"]) is not list
-                or not 1 <= len(job["metrics"]) <= 64
-                or not all(NAME.fullmatch(m) for m in job["metrics"])
-                or not 1 <= len(job["description"]) <= 240
-                or job["script"] not in job["pins"]
-            ):
-                raise ValueError("invalid recipe")
-            for file in job.get("requires", []):
-                q = Path(file)
-                if (
-                    not q.is_absolute()
-                    or q.name != "receipt.json"
-                    or q.resolve() != q
-                    or q.parent.parent.name != WORK
-                    or not q.is_relative_to(flow.RUNS)
-                ):
-                    raise ValueError("invalid host dependency")
-            options = job.get("options", {})
-            if (
-                not isinstance(options, dict)
-                or len(options) > 24
-                or any(
-                    not NAME.fullmatch(k)
-                    or not isinstance(v, list)
-                    or not 1 <= len(v) <= 64
-                    or not all(isinstance(x, str) and NAME.fullmatch(x) for x in v)
-                    for k, v in options.items()
-                )
-            ):
-                raise ValueError("invalid host options")
-            project.safe_text(job["description"])
-            for name, digest in job["pins"].items():
-                if not Path(name).is_relative_to(flow.ROOT):
-                    raise ValueError("recipe outside workspace")
-                checked(Path(name), digest)
+            validate_recipe(flow, key, job)
         if "research" in spec:
             research.matrices(path,spec["research"])
         profile = dict(spec, run=path.name, plan=flow.digest(flow.payload_for(path)))
@@ -130,7 +135,7 @@ def profile(flow, path):
         or p["plan"] != flow.digest(flow.payload_for(path))
     ):
         raise ValueError("mismatched host profile")
-    return dict(p,effort="medium") if p["effort"] in ("high","max") else p
+    return dict(p,effort="medium") if p.get("effort") in ("high","max") else p
 
 
 def metrics(job, data):
@@ -345,7 +350,13 @@ def register(run: str, manifest: Path):
 
     if not re.fullmatch("[0-9a-f]{32}", run):
         raise ValueError("invalid run ID")
-    bind(flow, flow.RUNS / run, json.loads(manifest.read_text()))
+    path = flow.RUNS / run
+    spec = json.loads(manifest.read_text())
+    if (path / ".pool.json").is_file():
+        import pool_jobs
+        pool_jobs.bind(path, spec)
+    else:
+        bind(flow, path, spec)
     print(f"{run} host profile installed")
 
 

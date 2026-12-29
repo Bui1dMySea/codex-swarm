@@ -194,7 +194,10 @@ def detail(name, *, scene=False):
     info, plan = describe(path)
     if "leads" in plan:
         import pool
-        return pool.detail(path,info,plan)
+        view = pool.detail(path,info,plan)
+        if scene:
+            board_scene.live_tools(path, view)
+        return view
     if plan.get("team", {}).get("lead") == "astra":
         plan = flow.roster.expand(plan, flow.owner.history(path))
         info = dict(info, total=len(plan["tasks"]))
@@ -519,6 +522,20 @@ class Handler(BaseHTTPRequestHandler):
             )
         if self.path == "/api/projects":
             return self.reply(200, listing(cards=True))
+        if re.fullmatch("/api/workspace/[0-9a-f]{32}", self.path):
+            import workspace
+            import workflow
+
+            run = self.path.rsplit("/", 1)[-1]
+            try:
+                cwd = Path(flow.payload_for(RUNS / run)["cwd"])
+                entries = [entry for versions in workspace.read(cwd).values()
+                           for entry in versions]
+                return self.reply(200, dict(project=cwd.name, items=entries,
+                                            workflows=workflow.workflows(cwd)))
+            except (OSError, KeyError, ValueError, TypeError) as err:
+                print(f"workspace {type(err).__name__}: {run}", file=sys.stderr, flush=True)
+                return self.reply(404, {"error": "unavailable"})
         if re.fullmatch("/api/scene/[0-9a-f]{32}", self.path):
             name = self.path.rsplit("/", 1)[-1]
             try:
@@ -563,6 +580,14 @@ class Handler(BaseHTTPRequestHandler):
 def serve():
     with ThreadingHTTPServer((HOST, PORT), Handler) as server:
         server.timeout = 1
+        # This optional helper is private to the configured workspace.
+        registry = BASE.parent.parent / ".agents/tools/ports/ports"
+        if registry.is_file():
+            try:
+                subprocess.run([str(registry), "add", "--pid", str(os.getpid()), str(PORT)],
+                               timeout=5, check=True)
+            except (OSError, subprocess.SubprocessError) as exc:
+                print(f"dashboard port registration failed: {exc}", file=sys.stderr, flush=True)
         print(f"board listening on {URL} pid={os.getpid()}", flush=True)
         while time.time() - (STATE / "lease").stat().st_mtime < WEEK:
             server.handle_request()

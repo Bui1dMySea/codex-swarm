@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import pool_events
 from pathlib import Path
 from uuid import uuid4
 
@@ -54,6 +55,8 @@ class Thread:
         self.resuming = bool(self.tid)
         self.compacted = set()
         self.samples = {}
+        self.baselines = {}
+        self.link = pool_events.current.get()
 
     def save(self):
         temp = self.cwd / ("." + uuid4().hex)
@@ -76,6 +79,8 @@ class Thread:
 
     def request(self, params):
         if not self.tid:
+            if self.link:
+                params = dict(params, dynamicTools=[pool_events.TOOL])
             return "thread/start", dict(
                 params, ephemeral=False, allowProviderModelFallback=False
             )
@@ -93,6 +98,7 @@ class Thread:
             if not self.tid:
                 raise RuntimeError("empty thread id")
         self.verify(out["thread"])
+        self.trace = out["thread"].get("path")
         self.data.update(
             thread_id=self.tid, resumes=self.data["resumes"] + int(self.resuming)
         )
@@ -100,11 +106,24 @@ class Thread:
 
     def observe(self, msg):
         p = msg.get("params") or {}
-        if not self.tid or p.get("threadId") != self.tid or not p.get("turnId"):
+        if not self.tid or p.get("threadId") != self.tid:
+            return
+        if self.link and self.link.awaiting and msg.get("method") == "turn/started":
+            self.link.started(self, p["turn"]["id"])
+        if not p.get("turnId"):
             return
         turn = p["turnId"]
+        if self.link:
+            self.link.observe(msg)
         if msg.get("method") == "thread/tokenUsage/updated":
-            self.samples[turn] = p.get("tokenUsage") or {}
+            usage = p.get("tokenUsage") or {}
+            last = usage_sample(usage)
+            total = usage_sample({"last": usage.get("total")})
+            if last and total and turn not in self.baselines:
+                # A single turn can contain several model calls. Anchor to the
+                # first call, not to zero or a previous (possibly lost) turn.
+                self.baselines[turn] = {k: total[k] - last[k] for k in FIELDS}
+            self.samples[turn] = usage
         if (
             msg.get("method") == "item/completed"
             and (p.get("item") or {}).get("type") == "contextCompaction"
@@ -128,6 +147,12 @@ class Thread:
     def finish(self, turn, *, success, delta=False, compact=False, cursor=None):
         event = self.samples.pop(turn, {})
         sample = usage_sample(event)
+        context = sample and sample["totalTokens"]
+        base = self.baselines.pop(turn, None)
+        if base is not None:
+            total = usage_sample({"last": event.get("total")})
+            sample = (usage_sample({"last": {k: total[k] - base[k] for k in FIELDS}})
+                      if total and sample and min(base.values()) >= 0 else None)
         if sample:
             for k in FIELDS:
                 self.data["usage"][k] += sample[k]
@@ -140,7 +165,7 @@ class Thread:
                 with (self.cwd / ".usage.jsonl").open("a") as log:
                     print(json.dumps(dict(turn=self.data["turns"], **sample)), file=log)
             self.data.update(
-                context=sample["totalTokens"], window=event.get("modelContextWindow")
+                context=context, window=event.get("modelContextWindow")
             )
         if turn in self.compacted or compact and success:
             self.data["compactions"] += 1
@@ -154,6 +179,8 @@ class Thread:
             if cursor is not None:
                 self.data["cursor"] = cursor
         self.save()
+        if self.link and sample and (compact or sample["totalTokens"] > self.link.tokens):
+            self.link.finished(sample, compact=compact)
         return sample
 
     def evidence(self, packet):

@@ -408,3 +408,23 @@ class Persistence(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 driver.execute(job, cwd, 30)
             self.assertEqual(c.call.call_count, 2)
+
+def test_multiple_usage_events_in_one_turn(tmp_path):
+    worker = sessions.Thread(tmp_path, "tal", "test", "max")
+    worker.tid = "test"
+    worker.begin()
+    # Previous turns used 400 input, 350 cached and 10 output. The last
+    # cumulative notification is a duplicate, not a third model call.
+    for total, last in (
+        ((500, 420, 16), (100, 70, 6)),
+        ((630, 530, 20), (130, 110, 4)),
+        ((630, 530, 20), (130, 110, 4)),
+    ):
+        worker.observe(dict(
+            method="thread/tokenUsage/updated",
+            params=dict(threadId="test", turnId="t",
+                        tokenUsage=dict(sample(*last), total=sample(*total)["last"])),
+        ))
+    assert worker.finish("t", success=True) == sample(230, 180, 10)["last"]
+    assert worker.data["context"] == 134
+    assert worker.data["metered"] == 1

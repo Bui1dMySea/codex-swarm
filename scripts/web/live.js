@@ -117,17 +117,18 @@ function poolScene(batch,r){
    const id=ids.get(key);
    const members=entries.filter(([,b])=>b.owner===key).map(([mid,b])=>{
      const requests=Object.values(r.requests).filter(x=>x.to===mid);
-     return {id:ids.get(mid),group:id,name:b.name,owner:a.name,ownerId:key,work:b.goal,task:b.goal,tests:{total:0},
+     return {id:ids.get(mid),group:id,name:b.name,owner:a.name,ownerId:key,work:b.goal,task:b.goal,activity:r.activity?.[mid],tests:{total:0},
        requested:requests.map(x=>name(x.src)+' · '+x.text),meter:r.sessions[mid],mode:mode(b),finding:b.result,
        progress:b.waiting?'等待 '+name(b.waiting):'',error:typeof b.feedback==='string'?b.feedback:'',
        status:b.state==='uncertain'?'uncertain':b.result?'done':b.state,
        membership:b.state==='retired'?{released:true,reason:b.handover}:null}
    });
-   return {id,key:r.id,leadName:a.name,mode:mode(a),meter:r.sessions[key],title:a.goal,goal:a.goal,members,
+   return {id,key:r.id,leadName:a.name,mode:mode(a),meter:r.sessions[key],title:a.goal,goal:a.goal,members,activity:r.activity?.[key],
      dispatch:[],closed:r.closed,terminated:r.terminated,state:a.state,active:a.state==='running',conclusion:a.result}
  });
+ const receipt=m=>m.delivered?'已交付':m.executing?'已开工':m.accepted?'已接单':m.received?'已送达':m.queued?'已发送':'';
  const messages=r.messages.map(m=>[r.id+':'+m.id,ids.get(m.sender),ids.get(m.to),m.at,m.text,
-   discussionLabel(m.kind)||({request:'协作请求',hire:'创建成员',decline:'拒绝',resolve:'裁决',finish:'交付',handoff:'研究结论',block:'阻塞'})[m.kind]||'',m.kind==='hire']);
+   [discussionLabel(m.kind)||({request:'协作请求',hire:'创建成员',decline:'拒绝',resolve:'裁决',finish:'交付',handoff:'研究结论',block:'阻塞'})[m.kind],receipt(m)].filter(Boolean).join(' · '),m.kind==='hire']);
  // Project the original public plan without changing the mailbox cursor or study references.
  for(const [key,a] of leads){
    const text=[...new Set([r.goal,a.goal].filter(Boolean))].join('\n\n');
@@ -140,7 +141,7 @@ function poolScene(batch,r){
    const source=v.note?r.notes[v.note-1]:r.messages[Number(v.message)-1];
    return {...v,name:name(v.author),current:r.study[v.field].includes(v.number),text:source?.text||''}
  });
- return {pool:true,revisions,peerCount,deliveries,capacity:r.capacity??50,notes:(r.notes||[]).map(n=>({...n,author:ids.get(n.sender)})),preview:r.preview,title:batch.group.name,name:batch.title,teams,messages,end:r.closed,active:r.active,
+ return {pool:true,consumption:r.consumption,materials:r.materials,workflow:r.workflow,revisions,peerCount,deliveries,capacity:r.capacity??50,notes:(r.notes||[]).map(n=>({...n,author:ids.get(n.sender)})),preview:r.preview,title:batch.group.name,name:batch.title,teams,messages,end:r.closed,active:r.active,
   terminated:r.terminated,pauseLabel:r.paused&&!r.closed?'已暂停':'',goal:r.goal,findings:teams.filter(t=>t.conclusion).map(t=>t.leadName+' · '+t.conclusion)}
 }
 export function normalize(batch,runs){

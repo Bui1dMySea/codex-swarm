@@ -113,7 +113,10 @@ class Client:
         if remaining <= 0:
             raise TimeoutError("TAL worker deadline")
         self.ws.settimeout(remaining)
-        msg = json.loads(self.ws.recv())
+        raw = self.ws.recv()
+        if not raw:
+            raise ConnectionError("worker channel closed")
+        msg = json.loads(raw)
         if self.session:
             self.session.observe(msg)
         if msg.get("method") == "thread/tokenUsage/updated":
@@ -123,6 +126,9 @@ class Client:
             if type(tokens) is int and tokens >= 0:
                 self.usage[(params.get("threadId"), params.get("turnId"))] = tokens
         if "method" in msg and msg.get("id") is not None:
+            if msg["method"] == "item/tool/call" and self.session and self.session.link:
+                self.send(id=msg["id"], result=self.session.link.tool(msg["params"]))
+                return {}
             self.send(
                 id=msg["id"], error={"code": -32601, "message": "No worker tools"}
             )
@@ -130,6 +136,8 @@ class Client:
         return msg
 
     def call(self, method, **params):
+        if method == "turn/start" and self.session and self.session.link:
+            self.session.link.awaiting = True
         self.seq += 1
         self.send(id=self.seq, method=method, params=params)
         while True:
@@ -157,7 +165,8 @@ class Client:
                 msg.get("method") == "item/completed"
                 and p["item"]["type"] == "agentMessage"
             ):
-                answer = p["item"]["text"].strip()
+                answer = ("" if p["item"].get("phase") == "commentary"
+                          else p["item"]["text"].strip())
             if msg.get("method") == "turn/completed" and p["turn"]["id"] == turn_id:
                 turn = p["turn"]
                 if turn.get("error") or turn["status"] != "completed" or not answer:
@@ -251,6 +260,9 @@ def conversation(job, cwd, timeout, instructions=INSTRUCTIONS, turn_timeout=None
                 "features.memories": False,
                 "features.shell_tool": False,
                 "features.unified_exec": False,
+                # Keep calculations in the scheduler's metered experiment path.
+                "features.code_mode": False,
+                "features.code_mode_host": False,
                 "features.apps": False,
                 "web_search": "disabled",
                 "features.plugins": False,
@@ -317,6 +329,8 @@ def conversation(job, cwd, timeout, instructions=INSTRUCTIONS, turn_timeout=None
                 input=[{"type": "text", "text": text}],
                 **({"outputSchema": output_schema} if output_schema is not None else {}),
             )["turn"]
+            if session and session.link:
+                session.link.started(session, turn["id"])
             start = time.time()
             ok = False
             try:

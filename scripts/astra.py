@@ -110,11 +110,14 @@ class Session:
     async def read(self):
         raw = await self.proc.stdout.readline()
         if not raw:
-            raise RuntimeError("Astra channel closed")
+            raise ConnectionError("Astra channel closed")
         msg = json.loads(raw)
         if self.session:
             self.session.observe(msg)
         if "method" in msg and msg.get("id") is not None:
+            if msg["method"] == "item/tool/call" and self.session and self.session.link:
+                await self.send(id=msg["id"], result=self.session.link.tool(msg["params"]))
+                return {}
             await self.send(
                 id=msg["id"], error={"code": -32601, "message": "Tools disabled"}
             )
@@ -122,6 +125,8 @@ class Session:
         return msg
 
     async def call(self, method, **params):
+        if method == "turn/start" and self.session and self.session.link:
+            self.session.link.awaiting = True
         self.seq += 1
         await self.send(id=self.seq, method=method, params=params)
         while True:
@@ -227,6 +232,8 @@ class Session:
                 **({"outputSchema": self.schema} if self.schema is not None else {}),
             )
         )["turn"]["id"]
+        if self.session and self.session.link:
+            self.session.link.started(self.session, turn)
         answer = None
         while True:
             msg = self.events.pop(0) if self.events else await self.read()
@@ -237,7 +244,9 @@ class Session:
             if method == "item/completed" and p.get("turnId") == turn:
                 item = p["item"]
                 if item["type"] == "agentMessage":
-                    answer = item["text"]
+                    answer = None if item.get("phase") == "commentary" else item["text"]
+                elif item["type"] == "dynamicToolCall" and self.session and self.session.link:
+                    continue
                 elif item["type"] not in (
                     "userMessage",
                     "reasoning",

@@ -12,7 +12,7 @@
 
 ```bash
 ROOT=$SWARM_WORKSPACE
-SW="$ROOT/.agents/skill-library/workflow/tal-swarm/scripts"
+SW="$SWARM_ROOT/scripts"
 cd "$ROOT/example_project"
 "$ROOT/envs/vllm/bin/python" -B "$SW/test/accept_project.py" | "$SW/flow.py" --dry-run
 ```
