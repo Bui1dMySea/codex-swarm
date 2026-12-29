@@ -1,0 +1,9 @@
+# Absolute paths on the machine running the scheduler.
+workspace = "/absolute/path/to/workspace"
+# codex_cli = "/absolute/path/to/codex"
+# guest_python = "/absolute/path/to/python3.12"
+# port = 8642
+
+# Optional, for the private TAL direct transport only.
+# tal_direct_host = "gateway.example.invalid"
+# tal_nameservers = ["192.0.2.1"]

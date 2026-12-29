@@ -1,0 +1,21 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>一休 Swarm · 协作现场</title>
+<link rel="preload" href="/api/projects" as="fetch" crossorigin><link rel="modulepreload" href="/live.js"><link rel="stylesheet" href="/scene.css"><script type="module" src="/scene.js"></script><body>
+<header><button class="button" id="openTasks" aria-controls="left">任务</button><div class="brand flex" id="brand"></div><span class="crumb sub" id="crumb"></span><div id="stamp"></div><button class="button" id="openInfo" aria-controls="right">详情</button></header>
+<main><aside id="left"><div class="row"><h2>我的任务</h2><button id="hideTasks" class="button">关闭</button></div><div class="task-tools"><div class="search" id="searchbox"><input type="search" id="search" placeholder="搜索任务" aria-label="搜索任务"></div><select id="taskFilter" aria-label="筛选任务状态"><option value="all">全部</option><option value="active">进行中</option><option value="open">未结束</option><option value="ended">已结束</option></select></div><div id="projects"></div></aside>
+<section id="stage"><div id="sky" aria-hidden="true"><canvas></canvas><canvas></canvas></div><div id="problem" role="status" hidden><span id="problemText"></span><button id="retry" class="button">重试</button></div><div id="heading"><div><select id="stages" aria-label="切换任务阶段" hidden></select><h1>正在读取任务</h1><div id="scope"><span id="everyone" hidden>全队</span><button id="reset" hidden>返回全队</button><div id="sub"></div></div></div><div class="row"><nav><button id="sceneMode" class="button">协作现场</button><button id="history" class="button">交互历史</button></nav><small class="heroTime"></small></div></div>
+<div id="scroll"><div id="frame"><div id="scene"><svg id="links" aria-hidden="true"></svg><div id="nodes"></div><button id="bubble" hidden></button></div></div></div>
+<div id="control" class="row"><div id="key"></div>
+<div id="player" hidden role="group" aria-label="交流回放">
+<button class="button" id="togglePlay"></button>
+<input id="seek" type="range" min="1" step="1" aria-label="回放进度">
+<output id="position" for="seek" aria-live="off"></output>
+<select id="speed" aria-label="回放倍速"><option value="1">1×</option><option value="1.5">1.5×</option><option value="2">2×</option><option value="4">4×</option></select>
+<button class="button" id="exitPlay" title="退出回放" aria-label="退出回放">×</button>
+</div><div class="flex"><select id="lineMode" aria-label="显示连线" hidden><option value="top">重点连线</option><option value="all">全部连线</option></select><div id="zoom" role="group" aria-label="画布缩放" hidden>
+<button id="zoomOut" title="缩小" aria-label="缩小">−</button>
+<button id="zoomLevel" title="恢复到 100%" aria-label="恢复到 100%"></button>
+<button id="zoomIn" title="放大" aria-label="放大">+</button>
+<button id="zoomFit" title="自动适配画布">适配</button>
+</div><button id="auto" class="button" title="恢复默认布局" aria-label="恢复默认布局" hidden></button><button id="play" class="button" disabled>回放交流</button></div></div></section>
+<aside id="right"><div id="tabs" class="flex"><button id="overview">任务概览</button><button id="mail">交流记录</button><button id="updates" hidden title="查看最新内容">有新进展</button><button id="hideInfo">关闭</button></div><div id="panel"></div></aside></main>
+</body></html>

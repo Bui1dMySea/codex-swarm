@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#141a36">
+<title>一休 Swarm · 协作看板</title>
+<link rel="stylesheet" href="/board.css">
+<script src="/board.js" defer></script>
+</head>
+<body>
+<header class="mast">
+  <div class="head-start">
+    <div class="brand"><svg width="32" height="32" viewBox="0 0 36 36" aria-hidden="true"><path d="M2 9 18 1l16 8-16 8Z" fill="#bdc9ff"/><path d="m2 14 16 8 16-8v5l-16 8-16-8Z" fill="#96aaff"/><path d="m2 23 16 8 16-8v4l-16 8-16-8Z" fill="#708af1"/></svg><b>一休 Swarm</b></div>
+    <button id="recent" data-icon="history" aria-controls="archive" aria-expanded="false" aria-label="协作记录">历史</button>
+  </div>
+  <nav class="views" aria-label="任务视图">
+    <button id="graph" data-icon="network" aria-pressed="true">协作图</button>
+    <button id="kanban" data-icon="columns" aria-pressed="false">看板</button>
+    <button id="list" data-icon="list" aria-pressed="false">列表</button>
+  </nav>
+  <div class="sync">
+    <button id="newRun" hidden></button>
+    <button id="follow" aria-pressed="true"><span>跟随最新</span><span class="switch"></span></button>
+    <span id="state" role="status">连接中</span>
+    <button id="refresh" aria-label="立即刷新" title="立即刷新" data-icon="reload"></button>
+  </div>
+</header>
+<aside id="archive" hidden aria-label="历史协作">
+  <div class="history-head"><h2>协作记录</h2><span id="runCount"></span><button id="dismiss" data-icon="close" aria-label="关闭历史记录"></button></div>
+  <input type="search" id="search" placeholder="搜索任务、项目或运行 ID" aria-label="搜索任务、项目或运行 ID">
+  <nav id="history" aria-label="运行历史"></nav>
+</aside>
+<main>
+  <div id="notice" role="alert" hidden></div>
+  <div id="blank" role="status">正在读取运行记录…</div>
+  <section id="run" hidden>
+    <div class="workspace">
+      <div class="heading">
+        <div class="headline"><div id="meta"></div><h1 id="title"></h1></div>
+        <div id="operations" hidden>
+          <div class="run-state"><strong id="runState"></strong><span id="runHint"></span><button id="jumpIssue" hidden></button></div>
+          <button id="dispatch" class="action" hidden>暂停派工</button>
+        </div>
+        <div class="progress"><progress aria-label="已返回任务" id="progress"></progress><strong id="ratio"></strong> 已返回<span id="spanTime"></span>
+          <span id="sequence" hidden></span>
+          <button id="collaborationOpen" hidden aria-pressed="false" aria-controls="collaboration">协作总览</button>
+          <button id="teamLog" hidden aria-controls="detail"></button>
+          <button id="changes" data-icon="review" aria-expanded="false" aria-controls="dock" hidden><span id="dockLabel">任务概览</span></button></div>
+      </div>
+      <div id="opNotice" class="feedback" role="status" hidden></div>
+      <section id="collaboration" aria-labelledby="collaborationTitle" hidden>
+        <header class="collaboration-head">
+          <h2 id="collaborationTitle">协作总览</h2>
+        </header>
+        <p id="collaborationStatus" role="status"></p>
+        <div id="collaborationGraph">
+          <button id="collaborationRoot" class="collaboration-root" aria-label="查看一休的团队目标与交付"></button>
+          <div class="collaboration-tree">
+            <div id="collaborationBranches"></div>
+            <button id="leadConversationOpen" hidden aria-haspopup="dialog" aria-controls="leadConversation"></button>
+          </div>
+        </div>
+      </section>
+      <dialog id="leadConversation" aria-labelledby="leadConversationTitle">
+        <header>
+          <h2 id="leadConversationTitle">Astra 对话</h2>
+          <button id="leadConversationClose" data-icon="close" aria-label="关闭 Astra 对话" autofocus></button>
+        </header>
+        <p id="leadConversationStatus" role="status"></p>
+        <ol id="leadConversationMessages"></ol>
+      </dialog>
+      <section id="memberPanel" aria-labelledby="memberTitle" hidden>
+        <div class="member-head">
+          <button id="memberClose" data-icon="left" aria-label="返回协作图">返回</button>
+          <h2 id="memberTitle"></h2>
+          <span id="memberStats"></span>
+          <button id="memberUnpin" hidden>取消固定</button>
+          <button id="memberRecords" data-icon="discuss" hidden>本轮记录</button>
+          <button id="memberOwner" aria-pressed="false" hidden></button>
+          <button id="memberMotion" data-icon="spark" aria-label="消息流动效" aria-pressed="true"></button>
+        </div>
+        <div class="network-scroll">
+          <div id="memberMap" role="group" aria-labelledby="memberTitle" aria-describedby="networkKey">
+            <svg id="memberLinks" aria-hidden="true"></svg>
+            <div id="memberGrid"></div>
+            <p id="noLinks" hidden>暂未记录成员间的消息</p>
+          </div>
+        </div>
+        <div class="network-key">
+          <span id="networkKey">线越粗，消息越多</span>
+          <span class="network-direction"><i>→</i>单向<span>↔</span>双向</span>
+          <select id="memberPairs" aria-label="按消息数定位两人对话" aria-controls="memberReadout"></select>
+        </div>
+        <div id="memberReadout"></div>
+      </section>
+      <div class="stage" id="batchStage">
+        <div id="viewport" role="region" aria-label="协作任务" tabindex="0"><div id="cards"></div></div>
+        <div id="graphTools">
+          <div class="key"><span>已交付</span><span>等待上游</span><span id="faultKey" hidden>受阻</span></div>
+          <div id="windowNav" role="group" aria-label="横向移动批次" hidden>
+            <button id="earlier" data-icon="left" title="向前移动一批" aria-label="向前移动一批"></button>
+            <span id="windowRange"></span>
+            <button id="later" data-icon="right" title="向后移动一批" aria-label="向后移动一批"></button>
+          </div>
+          <button id="groupToggle" hidden aria-controls="cards"></button>
+          <div class="zoom">
+            <button id="fitSeries" title="持续适配画布 (0) · 横拖保持适配，手动缩放退出" aria-label="适配当前画布" hidden>适配</button>
+            <button id="smaller" data-icon="minus" aria-label="缩小"></button><button id="actual" title="切换到 100%" aria-label="切换到 100%">50%</button>
+            <button id="larger" data-icon="plus" aria-label="放大"></button>
+            <button id="locate" data-icon="locate" title="定位当前任务" aria-label="定位当前任务"></button>
+          </div>
+        </div>
+      </div>
+
+      <section class="timebox" aria-label="执行时间线">
+        <div id="timeGrip" role="separator" tabindex="0" aria-label="调整执行时间线高度" aria-controls="timeline" aria-orientation="horizontal" title="上下拖动调整高度，双击恢复默认"></div>
+        <div class="section-head">
+          <h2 data-icon="time">执行时间线</h2><span id="elapsed"></span>
+          <button id="activityOnly" aria-controls="timeline" aria-pressed="false">只看活动</button>
+          <button id="expand" aria-controls="timeline" aria-expanded="true">收起</button>
+        </div>
+        <div id="timeline"></div>
+        <div class="time-layer" aria-hidden="true"><canvas id="timeLights"></canvas></div>
+      </section>
+    </div>
+    <aside id="dock" aria-label="协作详情" hidden>
+      <div class="dock-head">
+        <div id="panelTabs" role="tablist" aria-label="查看内容">
+          <button id="tasksTab" role="tab" aria-controls="taskList" aria-selected="true">任务概览</button>
+          <button id="reviewTab" role="tab" aria-controls="reviewPane" aria-selected="false" tabindex="-1">审查台</button>
+          <button id="changesTab" role="tab" aria-controls="rail" aria-selected="false" tabindex="-1">变更与测试<span id="changeCount"></span></button>
+        </div>
+        <button id="railClose" aria-label="收起侧栏" data-icon="close"></button>
+        <button id="widen" data-icon="widen" aria-label="展开审查台" title="展开审查台" aria-pressed="false" hidden></button>
+        <button id="close" data-icon="close" aria-label="关闭审查台" hidden></button>
+      </div>
+      <section id="taskList" role="tabpanel" aria-labelledby="tasksTab" hidden>
+        <button id="batchGoal" class="batch-goal" hidden aria-label="查看团队目标、验收条件和交付">
+          <span>本批目标</span><strong></strong><span data-icon="right"></span>
+        </button>
+        <button id="batchVerdict" hidden>
+          <span class="verdict-title">一休决策</span><span class="verdict-check"></span><span data-icon="right"></span>
+          <span class="verdict-text"></span>
+        </button>
+        <details id="agentUsage" hidden>
+          <summary><span>会话用量</span><b></b><span data-icon="down"></span></summary>
+          <div id="usageRows"></div>
+        </details>
+        <div id="briefFilter" hidden>
+          <label data-icon="search"><input id="briefQuery" type="search" placeholder="搜索成员、任务或结论" aria-label="搜索成员、任务或结论" aria-controls="briefRows"></label>
+          <span id="briefCount" role="status"></span>
+        </div>
+        <div id="briefRows"></div>
+        <p id="briefEmpty" class="empty" hidden>没有匹配的任务</p>
+      </section>
+      <section id="rail" role="tabpanel" aria-labelledby="changesTab" hidden>
+        <button id="issuesOnly" aria-pressed="false" hidden></button>
+        <div id="evidence"></div>
+      </section>
+      <section id="reviewPane" role="tabpanel" aria-labelledby="reviewTab" hidden>
+      <dialog id="detail" aria-labelledby="detailTitle">
+      <div class="drawer-top">
+        <span id="ordinal"></span>
+        <button id="previous" data-icon="left" aria-label="上一个任务"></button>
+        <button id="next" data-icon="right" aria-label="下一个任务"></button>
+      </div>
+      <div class="drawer-body">
+        <div class="identity"><span id="avatar"></span><div><h2 id="detailTitle"></h2><span id="detailRole"></span></div></div>
+        <div id="detailMeta"></div>
+        <div id="monitor" hidden></div>
+        <div id="taskTools" hidden>
+          <div class="detail-tabs" role="group" aria-label="任务内容">
+            <button id="tab-overview">任务详情</button><button id="tab-events" hidden>执行记录</button><button id="tab-diff">代码差异</button><button id="tab-tests">测试结果</button>
+          </div>
+          <button id="retry" class="action" hidden>重试任务</button>
+        </div>
+        <div id="retryPrompt" hidden><p id="retryText"></p><div><button id="cancelRetry">取消</button><button id="confirmRetry" class="action primary">确认重试</button></div></div>
+        <div id="taskNotice" class="feedback" role="status" hidden></div>
+        <div id="detailContent"></div>
+        <nav id="related" aria-label="任务依赖"></nav>
+      </div>
+      </dialog>
+      </section>
+    </aside>
+    <div id="peek" role="tooltip" hidden></div>
+  </section>
+</main>
+</body>
+</html>

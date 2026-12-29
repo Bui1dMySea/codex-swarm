@@ -1,0 +1,9 @@
+{
+  "title": "预约试点",
+  "goal": "设计一个小规模实验，判断提醒能否减少爽约。仅使用合成数据。",
+  "seconds": 600,
+  "max_calls": 12,
+  "leads": [
+    {"id": "river", "name": "川流", "source": "tal", "model": "flash", "goal": "提出可检验的解释，说明哪些观察会改变结论。"}
+  ]
+}
