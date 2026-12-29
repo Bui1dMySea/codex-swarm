@@ -6,55 +6,28 @@
 
 ## 🚀 Quick Start
 
-### 1. 预览团队（免费）
+准备 Git、Python 3.12（含 `venv`）和 [OpenAI API Key](https://platform.openai.com/api-keys)。支持 Linux、macOS 和 WSL。
 
-在 Linux、macOS 或 WSL 上准备 Git 和 Python 3.12（含 `venv`）。
+**1. 克隆项目**
 
 ```bash
 git clone https://github.com/Bui1dMySea/codex-swarm.git
 cd codex-swarm
-python3.12 scripts/start.py --dry-run
 ```
 
-首次运行会自动安装依赖。预览不需要密钥，也不会调用模型。输出中的 `capacity: 2` 表示两位负责人之外，还可以增派两名成员。
-
-| 负责人 | 研究方向 |
-| --- | --- |
-| 川流 · `river` | 设计一次小规模试点，判断是否值得推广提醒 |
-| 松果 · `pine` | 找出爽约率下降的其他原因，设计能区分它们的验证方法 |
-
-### 2. 启动研究
+**2. 启动团队**
 
 ```bash
 python3.12 scripts/start.py
 ```
 
-按提示粘贴 [OpenAI API Key](https://platform.openai.com/api-keys)，终端会隐藏输入。已设置 `OPENAI_API_KEY` 时会直接启动。示例全队共享 **12 次请求、300 秒**的调度预算，按实际 API 用量计费。
+首次运行会自动安装依赖。按提示粘贴密钥并回车，输入时不会显示字符。运行示例按 API 用量计费。
 
-打开 [实时看板](http://127.0.0.1:8642/)，点头像看当前工作，点连线读双方对话。运行结束后，终端会打印本次看板链接、请求次数和每位负责人的结论或状态。
+**3. 打开 [实时看板](http://127.0.0.1:8642/)**
 
-> 两人可以直接交流，也可以独立交付。示例只设计试点，单 Key 模式不会执行模型生成的代码。
+点头像看工作进度，点连线读对话。运行结束后，在终端查看结果。
 
-<details>
-<summary><strong>3. 换成自己的研究问题</strong></summary>
-
-把[示例计划](examples/openai.json)复制到 Git 忽略的本地目录。
-
-```bash
-mkdir -p .local
-cp examples/openai.json .local/plan.json
-```
-
-修改 `title`、总目标 `goal` 和各负责人的 `leads[].goal`。例如研究搜索改版时，可以让一人判断用户是否更快找到答案，另一人调查点击率上升是否来自展示位置变化。
-
-```bash
-python3.12 scripts/start.py --plan .local/plan.json --dry-run
-python3.12 scripts/start.py --plan .local/plan.json
-```
-
-用 `member_limit` 限制增员，设为 `0` 就只运行负责人。用 `max_calls` 和 `seconds` 控制预算。模型会收到计划中的研究材料，密钥请留在终端或环境变量里。
-
-</details>
+[换成自己的任务 →](docs/quickstart.md#换成自己的问题) · [无密钥预览 →](docs/quickstart.md#快速开始)
 
 ## 🧭 Architecture
 
