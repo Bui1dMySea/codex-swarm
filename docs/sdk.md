@@ -2,7 +2,7 @@
 
 ## 公开版单 Key 模式
 
-[启动入口](../scripts/start.py) 使用 [示例计划](../examples/openai.json)。`source=openai_api` 明确选择 OpenAI Responses API。负责人和成员都使用同一来源、同一 GPT-5 mini 快照及计划指定的推理强度，不依赖桌面或 TAL。密钥只经隐藏输入或 `OPENAI_API_KEY` 传入。
+[启动入口](../scripts/start.py) 使用 [示例计划](../examples/openai.json)。`source=openai_api` 明确选择 OpenAI Responses API。负责人和成员都使用同一来源、同一 GPT-5 mini 快照及计划指定的推理强度，不依赖桌面或私有网关。密钥只经隐藏输入或 `OPENAI_API_KEY` 传入。
 
 每人独享 SQLite 历史和缓存键。新任务不复用其他任务的历史。API 模式不能混入桌面角色，不执行本机生成代码，也不会根据环境变量自动切换已有任务。
 
@@ -13,8 +13,8 @@
 | 来源 | 连接和会话 | 适用范围 |
 |---|---|---|
 | OpenAI | SDK 自定义 Model 通过个人 Codex App Server 登录，沿用持久线程和服务端压缩 | 按计划指定的负责人 |
-| TAL | SDK OpenAIResponsesModel 走个人 TAL 网关，SQLiteSession 管理独立本地历史 | 选用 Sol 的负责人 |
-| TAL | SDK 自定义 Model 走原 TAL Codex 连接，沿用持久线程 | 选用 Flash、Terra 的负责人及 Flash 成员 |
+| 私有通道 | SDK OpenAIResponsesModel 走个人网关，SQLiteSession 管理独立本地历史 | 选用 Sol 的负责人 |
+| 私有通道 | SDK 自定义 Model 走原有的 Codex 连接，沿用持久线程 | 选用 Flash、Terra 的负责人及 Flash 成员 |
 
 ## 桌面成员池的来源绑定
 

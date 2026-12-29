@@ -1,4 +1,4 @@
 interface:
-  display_name: "TAL Swarm"
+  display_name: "codex-swarm"
   short_description: "固定负责人，共享任务成员池，支持双来源持久会话、共同研究和隔离实验"
-  default_prompt: "用 $tal-swarm 先判断是否值得组队。需要组队时，和用户逐位确认负责人的身份、研究问题、来源和模型。新任务使用一份含 leads 的计划，先 dry-run。一休只联系负责人，成员由负责人按需创建。同任务内自由讨论，不强制交流。已有运行先按原 ID 查状态，封存后只读。"
+  default_prompt: "用 $codex-swarm 先判断是否值得组队。需要组队时，和用户逐位确认负责人的身份、研究问题、来源和模型。新任务使用一份含 leads 的计划，先 dry-run。一休只联系负责人，成员由负责人按需创建。同任务内自由讨论，不强制交流。已有运行先按原 ID 查状态，封存后只读。"

@@ -1,6 +1,6 @@
 # 已有环境与双通道部署
 
-仅使用 OpenAI API Key 的用户请先看[快速开始](../README.md#快速开始)。以下步骤用于复用 Codex 桌面连接和 TAL 服务。
+仅使用 OpenAI API Key 的用户请先看[快速开始](quickstart.md)。以下步骤用于复用 Codex 桌面连接和私有模型服务。
 
 ## 本地预览
 
@@ -21,7 +21,7 @@ export SWARM_PYTHON="$SWARM_ROOT/.venv/bin/python"
 
 1. 参考 [config.example.toml](../config.example.toml) 在仓库根目录创建 `config.local.toml`。将 `workspace` 指向原工作区绝对路径。计划和控制命令在工作区内的目标项目目录执行。
 2. 运行、看板摘要和运行库分别保存在工作区的 `.codex/dual-source/` 下的 `tal-swarm-runs`、`tal-swarm-board` 和 `tal-swarm-runtime`。保留这些目录，先用 `--teams` 和 `--status RUN_ID` 核对记录。已封存任务只读。
-3. 按 [Skill 使用说明](../skill/SKILL.md) 指定负责人和来源，先预览。使用 Skill 时可让技能目录 `tal-swarm` 指向本仓库的 `skill/`，并设置上述两个环境变量。团队的创建、暂停、恢复和封存都走 `scripts/flow.py`。
+3. 按 [Skill 使用说明](../skill/SKILL.md) 指定负责人和来源，先预览。使用 Skill 时可让技能目录 `codex-swarm` 指向本仓库的 `skill/`，并设置上述两个环境变量。团队的创建、暂停、恢复和封存都走 `scripts/flow.py`。
 
 ## 实际运行的依赖
 
@@ -39,7 +39,7 @@ mkdir -p "$runtime"
 | 能力 | 宿主需要提供 |
 | --- | --- |
 | OpenAI | 在 `.codex/dual-source` 下准备已登录的 `openai/`、模型目录 `openai/models_cache.json` 和可执行的 `openai-cli`。使用个人 Codex App Server |
-| TAL | 授权的 Codex 服务与工作区 `.codex/app-server-control/app-server-control.sock`。直连适配器仅用于受信的内部网络，另需 `dig`、本机网关和 DNS 配置，以及匹配的私有 `.codex/config.toml`。不同来源不自动回退 |
+| 私有通道 | 授权的 Codex 服务与工作区 `.codex/app-server-control/app-server-control.sock`。直连适配器仅用于受信的内部网络，另需 `dig`、本机网关和 DNS 配置，以及匹配的私有 `.codex/config.toml`。不同来源不自动回退 |
 | Linux 实验 | 受控 Linux 主机、具备隔离能力的特权引导环境和 Python 3.12。首次在受信解释器中运行 `scripts/prepare_linux.py` 构建只读测试库。研究任务另需 NumPy、PyTorch。不要在个人主机直接以特权身份运行不受信代码 |
 | 旧版 WASI | 另备运行库中的 `cpython/python.wasm`、Python 3.14 标准库和 `py/wasmtime` |
 | 桌面通知 | `integrations/codex/` 提供会话过滤和事件唤醒模块，由宿主桥接程序加载并注入 RPC、连接和忙闲状态。桌面桥接、可选的业务扩展及登录凭据不随仓库发布 |
