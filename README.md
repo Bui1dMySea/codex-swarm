@@ -1,5 +1,5 @@
 <h1 align="center"><img src="docs/media/fox.svg" alt="" width="44" height="44" align="middle"> codex-swarm</h1>
-<p align="center">让 AI 研究员分头探索、互相追问，一起修正结论。</p>
+<p align="center">用一个 OpenAI API Key 组建 AI 研究团队，在看板上实时查看分工、讨论和研究结论。</p>
 <p align="center"><a href="docs/quickstart.md">使用指南</a>　·　<a href="examples/openai.json">示例计划</a>　·　<a href="docs/board.md">协作看板</a>　·　<a href="docs/sdk.md">SDK 与缓存</a></p>
 
 <a href="https://cdn.jsdelivr.net/gh/Bui1dMySea/codex-swarm@de00a30/docs/media/codex-swarm.mp4"><img src="docs/media/preview.webp" width="100%" alt="爽约少了一半，空座呢？点击播放 codex-swarm 有声演示"></a>
