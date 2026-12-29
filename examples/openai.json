@@ -1,0 +1,18 @@
+{
+  "title": "图书馆的预约提醒",
+  "goal": "图书馆想减少座位预约后未到场的情况。只有一次小规模试点的预算，应该怎样验证提醒是否有用？只分析设计，不虚构数据。",
+  "seconds": 300,
+  "max_calls": 12,
+  "member_limit": 2,
+  "openai_effort": "low",
+  "leads": [
+    {
+      "id": "river", "name": "川流", "source": "openai_api", "model": "gpt-5-mini-2025-08-07",
+      "goal": "提出一个能实际执行的试点方案，说明怎样判断是否值得推广。"
+    },
+    {
+      "id": "pine", "name": "松果", "source": "openai_api", "model": "gpt-5-mini-2025-08-07",
+      "goal": "研究哪些现象可能让人错误判断提醒效果，提出能区分原因的最小验证。"
+    }
+  ]
+}

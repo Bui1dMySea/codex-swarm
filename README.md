@@ -1,57 +1,87 @@
-# codex-swarm
+# Codex Swarm
 
-在 Codex 里组织一项持续研究。负责人围绕同一个问题提出假设、共享发现、追问证据，也可以独立交付。看板能回放讨论、查看每个人的研究结论和缓存用量。原有 Skill 和命令仍叫 `tal-swarm`。
+**让 AI 研究员一起追问，看看哪条证据改变了决定。** 用一枚 OpenAI API Key 启动团队，在实时看板上看他们分工、讨论、修正假设，或保留分歧。
 
-## 本地预览
+[![爽约少了一半，空座呢？两名研究员重新审视图书馆预约提醒试点的成效。点击打开有声短片。](docs/media/preview.webp)](https://raw.githubusercontent.com/Bui1dMySea/codex-swarm/main/docs/media/codex-swarm.mp4)
 
-在 Linux 上使用 Python 3.12。以下命令从仓库根目录执行。默认把仓库本身作为工作区，预览计划不调用模型。
+[▶ 有声短片《空座呢？》 · 24 秒](https://raw.githubusercontent.com/Bui1dMySea/codex-swarm/main/docs/media/codex-swarm.mp4)　真实看板录制，片中两位负责人和四名成员的对话、试点数据均为模拟。
 
-```bash
-export SWARM_ROOT="$PWD"
-python3.12 -m venv .venv
-export SWARM_PYTHON="$SWARM_ROOT/.venv/bin/python"
-"$SWARM_PYTHON" -m pip install -r requirements.txt
-"$SWARM_PYTHON" scripts/flow.py --dry-run < examples/plan.json
-"$SWARM_PYTHON" scripts/board.py --serve
-```
+[快速开始](#快速开始) · [换成自己的问题](#换成自己的问题) · [协作看板](docs/board.md) · [接入已有环境](docs/setup.md)
 
-打开 [本地看板](http://127.0.0.1:8642/)。新工作区没有历史任务。服务只监听回环地址，本机其他用户也可能访问，勿将含研究记录的看板对外开放。
+## 快速开始
 
-## 接入已有工作区
-
-1. 参考 [config.example.toml](config.example.toml) 在仓库根目录创建 `config.local.toml`。将 `workspace` 指向原工作区绝对路径。计划和控制命令在工作区内的目标项目目录执行。
-2. 运行、看板摘要和运行库分别保存在工作区的 `.codex/dual-source/` 下的 `tal-swarm-runs`、`tal-swarm-board` 和 `tal-swarm-runtime`。保留这些目录，先用 `--teams` 和 `--status RUN_ID` 核对记录。已封存任务只读。
-3. 按 [Skill 使用说明](skill/SKILL.md) 指定负责人和来源，先预览。使用 Skill 时可让技能目录 `tal-swarm` 指向本仓库的 `skill/`，并设置上述两个环境变量。团队的创建、暂停、恢复和封存都走 `scripts/flow.py`。
-
-## 实际运行的依赖
-
-仓库包含调度、SDK 适配、沙箱代码和看板。账号、模型权限、宿主连接、运行记录和二进制运行库由使用者单独准备。只有预览和空看板可直接按上面的步骤运行。
-
-在新工作区设置 `SWARM_WORKSPACE`，使其与配置中的 `workspace` 一致。已有运行库请先核对版本，避免覆盖。
+准备 **Python 3.12**、Git 和一枚有可用额度的 [OpenAI API Key](https://platform.openai.com/api-keys)。建议使用 Linux，Windows 可用 WSL。Python 需包含 `venv`。
 
 ```bash
-export SWARM_WORKSPACE="${SWARM_WORKSPACE:-$SWARM_ROOT}"
-runtime="$SWARM_WORKSPACE/.codex/dual-source/tal-swarm-runtime"
-mkdir -p "$runtime"
-"$SWARM_PYTHON" -m pip install --target "$runtime/sdk-0.30.0" -r "$SWARM_ROOT/requirements-sdk.txt"
+git clone https://github.com/Bui1dMySea/codex-swarm.git
+cd codex-swarm
+python3.12 scripts/start.py
 ```
 
-| 能力 | 宿主需要提供 |
+首次启动自动创建隔离环境并安装依赖。看到 `OpenAI API Key` 提示后粘贴密钥并回车，输入时屏幕不会显示字符。程序也能读取已设置的 `OPENAI_API_KEY`。
+
+打开 **[本地看板](http://127.0.0.1:8642/)** 即可观察研究进展。默认示例由两位负责人研究一个问题。
+
+> 图书馆想减少座位预约后未到场的情况。只有一次小规模试点的预算，应该怎样验证提醒是否有用？
+
+川流设计试点，松果寻找可能误导判断的因素。两人可以直接交流，也可以分别交付。是否增员、何时讨论由团队决定。
+
+| 示例预算 | 整个任务共享 |
 | --- | --- |
-| OpenAI | 在 `.codex/dual-source` 下准备已登录的 `openai/`、模型目录 `openai/models_cache.json` 和可执行的 `openai-cli`。使用个人 Codex App Server |
-| TAL | 授权的 Codex 服务与工作区 `.codex/app-server-control/app-server-control.sock`。直连适配器仅用于受信的内部网络，另需 `dig`、本机网关和 DNS 配置，以及匹配的私有 `.codex/config.toml`。不同来源不自动回退 |
-| Linux 实验 | 受控 Linux 主机、具备隔离能力的特权引导环境和 Python 3.12。首次在受信解释器中运行 `scripts/prepare_linux.py` 构建只读测试库。研究任务另需 NumPy、PyTorch。不要在个人主机直接以特权身份运行不受信代码 |
-| 旧版 WASI | 另备运行库中的 `cpython/python.wasm`、Python 3.14 标准库和 `py/wasmtime` |
-| 桌面通知 | `integrations/codex/` 提供会话过滤和事件唤醒模块，由宿主桥接程序加载并注入 RPC、连接和忙闲状态。桌面桥接、可选的业务扩展及登录凭据不随仓库发布 |
+| 模型 | [GPT-5 mini](https://developers.openai.com/api/docs/models/gpt-5-mini)，低推理强度 |
+| 人数 | 2 名固定负责人，按需增派最多 2 名成员 |
+| 上限 | 最多 12 次模型请求，调度时间 300 秒 |
+| 费用 | 按实际 API 用量计费。请求次数不等于费用上限 |
 
-## 验证与文档
+**只想预览？** 运行 `python3.12 scripts/start.py --dry-run`。首次仍会安装依赖，无需密钥，不调用模型。
+
+## 换成自己的问题
+
+复制 [示例计划](examples/openai.json)，修改 `title`、`goal` 和每位负责人的 `goal`。私人计划放在 Git 忽略的 `.local/` 下。
 
 ```bash
-"$SWARM_PYTHON" -m pytest -q scripts/test/test_pool.py -k 'member_rights or concurrent_capacity_and_isolation'
-node integrations/codex/test/swarm-visibility.cjs
-node integrations/codex/test/swarm-wake.cjs
+mkdir -p .local
+cp examples/openai.json .local/plan.json
+# 编辑 .local/plan.json 后，先预览，再运行
+python3.12 scripts/start.py --plan .local/plan.json --dry-run
+python3.12 scripts/start.py --plan .local/plan.json
 ```
 
-完整 `python -m pytest` 需准备上述运行库、模型目录和隔离环境。使用专门的测试工作区。浏览器验收脚本另需 Playwright 和 Chromium，部分旧版回放检查要用本机样本 ID，见 [看板说明](docs/board.md)。
+负责人在任务开始前确定。把每个方向写成可以独立回答的问题，例如“怎样判断提醒有效”和“什么情况会让爽约率看起来下降”。成员共享同一任务的讨论空间，由创建者管理优先级和生命周期。
 
-[角色与命令](skill/SKILL.md) · [双来源与缓存](docs/sdk.md) · [历史运行兼容](docs/legacy/legacy-workflows.md)
+```mermaid
+flowchart TB
+    user["主会话 · 目标与决策"] <--> river["川流 · 试点设计"]
+    user <--> pine["松果 · 替代解释"]
+    river <--> pine
+    river --> a["成员 A · 按需创建"]
+    pine --> b["成员 B · 按需创建"]
+    a <--> b
+    pine -.-> a
+```
+
+## 在看板上看什么
+
+- **协作现场**　点头像固定一个人的交流，点连线读双方对话，点空白处返回全队。
+- **研究进展**　查看假设、证据、尚未解决的问题和交付结论。讨论没有次数要求。
+- **交互历史**　回放消息，区分首次派工和实际讨论。每位 Agent 独立记录上下文、输入、输出和缓存命中情况。
+
+在仓库根目录重新打开看板可运行 `.local/quickstart/bin/python scripts/board.py`。已暂停且确认没有未决调用时，从原目录运行 `python3.12 scripts/start.py --resume RUN_ID`。新建任务会使用新的上下文。
+
+## 权限与数据
+
+单 Key 模式使用官方 Agents SDK 和 OpenAI Responses API。负责人和成员共用你的 API 额度，各自保存会话。密钥只在进程内使用，不写入计划、会话或看板。请勿把密钥粘进研究问题、配置示例或提交记录。
+
+研究材料会发给模型服务。任务记录默认保存在本机 `.codex/dual-source/tal-swarm-runs/`。看板仅监听回环地址，同机其他用户也可能访问，请勿暴露到公网。
+
+单 Key 模式支持研究讨论、成员管理、交付与回放，默认不执行模型生成的代码。已有 Codex 桌面、TAL 通道和 Linux 沙箱的部署继续使用 [双通道配置](docs/setup.md)，无需迁移历史。
+
+## 开发与集成
+
+| 入口 | 用途 |
+| --- | --- |
+| [使用说明](skill/SKILL.md) | 在 Codex 中使用 `tal-swarm` Skill |
+| [调度器](scripts/pool.py) | 团队、交流、任务预算与状态恢复 |
+| [SDK 与缓存](docs/sdk.md) | 来源绑定、持久会话与 Token 统计 |
+| [本地部署与测试](docs/setup.md) | 运行库、沙箱、桌面桥接和回归测试 |
+| [历史兼容](docs/legacy/legacy-workflows.md) | 查阅旧任务的协议和操作边界 |

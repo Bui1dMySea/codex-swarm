@@ -15,6 +15,7 @@ import astra
 import swarm
 import swarm_sessions
 import native
+import public_api
 
 STATE = ".pool.json"
 ID = re.compile("[a-zA-Z][a-zA-Z0-9_-]{0,39}")
@@ -211,13 +212,17 @@ def validate(plan):
         )
         labels.add(a["name"])
         names.add(a["id"])
-        if a["source"] == "openai":
+        if a["source"] == public_api.SOURCE:
+            check(a["model"] == public_api.MODEL, "unsupported public API model")
+        elif a["source"] == "openai":
             astra.check_model(a["model"])
         else:
             check(
                 a["source"] == "tal" and a["model"] in swarm.MODELS,
                 "unknown source/model",
             )
+    check(len({a["source"] == public_api.SOURCE for a in leads}) == 1,
+          "OpenAI API teams cannot mix with desktop or TAL routes")
     check(plan.get("openai_effort", "medium") in ("low", "medium"), "invalid openai_effort")
     check(plan.get("research_mode", "inquiry") in ("inquiry", "classic"), "research_mode")
     inputs = plan.get("lead_inputs", {})
@@ -441,8 +446,8 @@ def apply(s, k, op):
                 id=to,
                 name=name if sep else to,
                 goal=goal or txt,
-                source="tal",
-                model="flash",
+                source=public_api.SOURCE if me["source"] == public_api.SOURCE else "tal",
+                model=public_api.MODEL if me["source"] == public_api.SOURCE else "flash",
             ),
             k,
         )
@@ -640,6 +645,8 @@ def surface_unseen(s, plan):
 
 def ask(path, plan, s, k):
     a = s["agents"][k]
+    public = public_api.enabled(plan)
+    check(public == (a["source"] == public_api.SOURCE), "API source binding mismatch")
     d = folder(path, k)
     d.mkdir(parents=True, exist_ok=True, mode=0o700)
     flow.save(
@@ -647,7 +654,8 @@ def ask(path, plan, s, k):
         dict(
             runtime="sdk",
             openai=a["model"] if a["source"] == "openai" else None,
-            tal="plan",
+            tal=None if public else "plan",
+            **({"openai_api": a["model"]} if public else {}),
             responses_context="dialogue",
         ),
     )
@@ -709,8 +717,21 @@ def ask(path, plan, s, k):
             )
         )
     else:
-        job = dict(model=a["model"], _session=str(d))
-        with swarm.conversation(job, d, timeout, instructions=rules) as fn:
+        if public:
+            import sdk_worker
+            # Keep the public plan conversational. Only trusted hosts offer code execution.
+            rules = "\n".join(line for line in rules.splitlines()
+                              if not line.startswith(("experiment ", "做可共享的计算时")))
+            rules += "\n仅讨论、分析、组队和交付。未启用代码沙箱，不得声称已执行代码。wait 等指定人的消息。"
+            model, effort = a["model"], plan.get("openai_effort", "medium")
+            session = sdk_worker.conversation(
+                d, model, rules, timeout, None, provider=public_api.SOURCE, effort=effort
+            )
+        else:
+            model, effort = swarm.MODELS[a["model"]], "max"
+            job = dict(model=a["model"], _session=str(d))
+            session = swarm.conversation(job, d, timeout, instructions=rules)
+        with session as fn:
             fn.prepare()
             prompt, cursor = fn.session.evidence(packet)
             fn.delta = prompt["mode"] == "delta"
@@ -720,11 +741,11 @@ def ask(path, plan, s, k):
                 cursor=cursor,
             )
             check(
-                out["provider"] == "tal"
-                and out["model"] == swarm.MODELS[a["model"]]
-                and out["reasoning_effort"] == "max"
+                out["provider"] == a["source"]
+                and out["model"] == model
+                and out["reasoning_effort"] == effort
                 and out["thread"] == fn.session.tid,
-                "TAL binding mismatch",
+                f"{a['source']} binding mismatch",
             )
             op = out["answer"] if dialogue else json.loads(out["answer"])
     topic = ""
@@ -740,6 +761,8 @@ def ask(path, plan, s, k):
         and isinstance(op.get("text"), str)
         and len(op["text"]) <= 16000
     ):
+        if public:
+            return op, dict(ok=False, output="未配置代码沙箱，未执行。请基于给定材料继续研究。")
         run = d / ("check-" + str(a["turns"]))
         result = native.run(
             {**plan.get("files", {}), "test_probe.py": op["text"]},
@@ -1009,9 +1032,12 @@ def command(cwd, raw=None, key=None, action="", reason="", notify=False):
                 openai_effort=plan.get("openai_effort", "medium"),
                 input_recipients=sorted(plan.get("lead_inputs", {})),
                 leads=plan["leads"],
-                member="tal/flash/max",
+                member=(f"{public_api.SOURCE}/{public_api.MODEL}/{plan.get('openai_effort','medium')}"
+                        if public_api.enabled(plan) else "tal/flash/max"),
                 capacity=plan.get("member_limit", 50),
             )
+        if not action:
+            public_api.preflight(plan)
         path = flow.RUNS / uuid4().hex
         path.mkdir(mode=0o700, parents=True)
         payload = dict(version=1, cwd=str(cwd), plan=dict(plan, tasks=[]))
@@ -1055,6 +1081,7 @@ def command(cwd, raw=None, key=None, action="", reason="", notify=False):
                         if a["state"] != "retired":
                             a.update(state="end")
                 elif action == "resume":
+                    public_api.preflight(plan)
                     if s["paused"]:
                         flow.save(
                             path / ".control.json",
@@ -1097,6 +1124,8 @@ def command(cwd, raw=None, key=None, action="", reason="", notify=False):
                     )
                     s["paused"] = True
                 elif action == "tell":
+                    if not s["paused"]:
+                        public_api.preflight(plan)
                     op = json.load(sys.stdin)
                     check(
                         isinstance(op, dict)

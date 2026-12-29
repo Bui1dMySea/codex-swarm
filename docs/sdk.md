@@ -1,4 +1,12 @@
-# 双来源 Agent 运行与缓存审计
+# Agent 连接与缓存审计
+
+## 公开版单 Key 模式
+
+[启动入口](../scripts/start.py) 使用 [示例计划](../examples/openai.json)。`source=openai_api` 明确选择 OpenAI Responses API。负责人和成员都使用同一来源、同一 GPT-5 mini 快照及计划指定的推理强度，不依赖桌面或 TAL。密钥只经隐藏输入或 `OPENAI_API_KEY` 传入。
+
+每人独享 SQLite 历史和缓存键。新任务不复用其他任务的历史。API 模式不能混入桌面角色，不执行本机生成代码，也不会根据环境变量自动切换已有任务。
+
+## 已有桌面双通道
 
 一休保持桌面原会话。项目目录下由 `$SWARM_ROOT/scripts/flow.py` 创建的新运行共用官方 Agents SDK 的 Agent 和 Runner。权限、角色、额度和可选模型仍由既有派工规则约束。每次 Runner 最多处理一个模型动作，工具和生命周期由原调度器验证并执行。
 
@@ -8,7 +16,7 @@
 | TAL | SDK OpenAIResponsesModel 走个人 TAL 网关，SQLiteSession 管理独立本地历史 | 选用 Sol 的负责人 |
 | TAL | SDK 自定义 Model 走原 TAL Codex 连接，沿用持久线程 | 选用 Flash、Terra 的负责人及 Flash 成员 |
 
-## 成员池的来源绑定
+## 桌面成员池的来源绑定
 
 在原项目目录对新计划执行 `--dry-run`，检查 `agent_runtime=sdk`、`leads` 中每人的 `source` 和 `model`、统一的 `openai_effort`、`member=tal/flash/max` 及 `capacity`。预览校验计划，不调用模型，也不证明账号可用。
 

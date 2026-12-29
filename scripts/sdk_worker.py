@@ -13,12 +13,16 @@ from pathlib import Path
 from uuid import uuid4
 
 import swarm_sessions
+import public_api
 
 from swarm_paths import BASE, settings
 LIB = BASE / "tal-swarm-runtime/sdk-0.30.0"
-if not (LIB / "agents").is_dir():
-    raise RuntimeError("Missing pinned TAL Agents SDK runtime")
-sys.path.insert(0, str(LIB))
+if (LIB / "agents").is_dir():
+    sys.path.insert(0, str(LIB))
+else:
+    from importlib.metadata import version
+    if version("openai-agents") != "0.30.0" or version("openai") != "3.76.1":
+        raise RuntimeError("Install the pinned requirements-sdk.txt dependencies")
 import httpx2
 from agents import (
     Agent,
@@ -79,7 +83,7 @@ class CheckedResponses(OpenAIResponsesModel):
     async def _fetch_response(self, *args, **kwargs):
         response = await super()._fetch_response(*args, **kwargs)
         if response.model.replace(".", "-") != self.model.replace(".", "-"):
-            raise RuntimeError("TAL model mismatch")
+            raise RuntimeError("Responses model mismatch")
         self.counts = response.usage
         return response
 
@@ -108,13 +112,21 @@ class Wire(AgentOutputSchemaBase):
         return json_str
 
 
-async def request(session, instructions, text, schema):
+def connection(source):
+    if source == public_api.SOURCE:
+        return public_api.BASE_URL, public_api.key(), httpx2.AsyncHTTPTransport(trust_env=False)
+    if source != "tal":
+        raise ValueError("unsupported Responses transport")
     config = tomllib.loads((BASE.parent / "config.toml").read_text())[
         "model_providers"
     ]["tal"]
     auth = config["auth"]
     if config["base_url"] != URL or auth["command"] != "echo" or len(auth["args"]) != 1:
         raise ValueError("unexpected TAL configuration")
+    return URL, auth["args"][0].strip(), Direct()
+
+
+async def request(session, instructions, text, schema):
     model = session.data["scope"]["model"]
     segment = session.data.get("segment", session.tid)
     if len(segment) != 32 or not segment.isalnum():
@@ -124,12 +136,13 @@ async def request(session, instructions, text, schema):
         raise ValueError("SDK history unavailable")
     memory = SQLiteSession(session.tid, str(db))
     try:
+        url, secret, transport = connection(session.data["scope"]["modelProvider"])
         async with AsyncOpenAI(
-            base_url=URL,
-            api_key=auth["args"][0].strip(),
+            base_url=url,
+            api_key=secret,
             max_retries=0,
             http_client=httpx2.AsyncClient(
-                transport=Direct(),
+                transport=transport,
                 trust_env=False,
                 follow_redirects=False,
                 timeout=None,
@@ -162,7 +175,7 @@ async def request(session, instructions, text, schema):
             )
             u = provider.counts
             if not isinstance(answer, str) or not answer.strip():
-                raise RuntimeError("empty TAL answer")
+                raise RuntimeError("empty Responses answer")
             sample = None
             if (
                 u
@@ -181,8 +194,11 @@ async def request(session, instructions, text, schema):
 
 
 @contextmanager
-def conversation(folder, model, instructions, timeout, turn_timeout):
-    if model != "gpt-6.2-sol":
+def conversation(folder, model, instructions, timeout, turn_timeout, *, provider="tal", effort="max"):
+    if provider == public_api.SOURCE:
+        if model != public_api.MODEL or effort not in ("medium", "low"):
+            raise ValueError("unsupported OpenAI API route")
+    elif (provider, model, effort) != ("tal", "gpt-6.2-sol", "max"):
         raise ValueError("unsupported TAL SDK route")
     deadline = time.monotonic() + timeout
     if folder.resolve() != folder or not folder.is_relative_to(BASE / "tal-swarm-runs"):
@@ -190,7 +206,7 @@ def conversation(folder, model, instructions, timeout, turn_timeout):
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
     with (folder / ".sdk.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        s = swarm_sessions.Thread(folder, "tal", model, "max")
+        s = swarm_sessions.Thread(folder, provider, model, effort)
         if s.tid:
             if (
                 s.data.get("runtime") != RUNTIME
@@ -234,7 +250,7 @@ def conversation(folder, model, instructions, timeout, turn_timeout):
         def ask(text, *, output_schema=None, cursor=None):
             remaining = min(deadline - time.monotonic(), turn_timeout or timeout)
             if remaining <= 0:
-                raise TimeoutError("TAL SDK budget exhausted")
+                raise TimeoutError("Responses SDK budget exhausted")
             turn = uuid4().hex
             start = time.time()
             s.begin()
@@ -246,7 +262,7 @@ def conversation(folder, model, instructions, timeout, turn_timeout):
                 )
             except Exception as exc:
                 raise RuntimeError(
-                    "TAL SDK unconfirmed turn: " + type(exc).__name__
+                    f"{provider} SDK unconfirmed turn: " + type(exc).__name__
                 ) from None
             s.data.update(history_items=count)
             s.data["rules_digest"] = swarm_sessions.digest(instructions)
@@ -254,10 +270,10 @@ def conversation(folder, model, instructions, timeout, turn_timeout):
                 s.samples[turn] = dict(last=usage, modelContextWindow=WINDOW)
             s.finish(turn, success=True, delta=ask.delta, cursor=cursor)
             return dict(
-                provider="tal",
+                provider=provider,
                 model=model,
                 thread=s.tid,
-                reasoning_effort="max",
+                reasoning_effort=effort,
                 started=start,
                 ended=time.time(),
                 answer=answer,
@@ -351,13 +367,13 @@ async def run_turn(session, prompt, model, schema=None, memory=None, settings=No
     """One constrained SDK turn for every role. History belongs to one transport."""
     scope = session.data["scope"]
     source = scope["modelProvider"]
-    if source not in ("openai", "tal"):
+    if source not in ("openai", "tal", public_api.SOURCE):
         raise ValueError("unsupported source")
     if isinstance(model, CodexModel):
-        if memory is not None or model.session is not session:
+        if source == public_api.SOURCE or memory is not None or model.session is not session:
             raise ValueError("Codex session mismatch")
         session.data["runtime"] = "agents-sdk-codex-0.30"
-    elif source != "tal" or memory is None or not isinstance(model, CheckedResponses):
+    elif source not in ("tal", public_api.SOURCE) or memory is None or not isinstance(model, CheckedResponses):
         raise ValueError("invalid SDK transport")
     agent = Agent(
         name=source,

@@ -584,7 +584,7 @@ def alive():
 
 
 def ensure():
-    STATE.mkdir(mode=0o700, exist_ok=True)
+    STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
     with (STATE / "startup.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         (STATE / "lease").touch()
