@@ -1,4 +1,4 @@
-"""Independent observer for desktop pools. No turn/start, steering or resubmission."""
+"""Observe desktop turns and enforce explicit budgets. Never start or resubmit work."""
 import asyncio
 from concurrent.futures import Future, ThreadPoolExecutor
 import fcntl
@@ -135,7 +135,7 @@ def recover(path, key, reader=read_thread, trace=None):
                                    dispatch=f["id"]))
         # Never replay a sandbox, roster or other privileged effect on missing confirmation.
         if not isinstance(op, dict) or op.get("action") not in (
-            "handoff", "finish", "quiet", "send", "note", "focus", "challenge", "evidence",
+            "handoff", "finish", "quiet", "submit", "ask", "reply", "send", "note", "focus", "challenge", "evidence",
             "request", "propose", "decision", "block", "breakthrough", "wait"
         ):
             active["unapplied"] = text
@@ -181,6 +181,119 @@ def orphaned(path):
         return True
 
 
+def stop_reason(s):
+    """Only new runs with explicit limits opt in. Reserved calls aren't usage yet."""
+    if not s.get("guarded_limits") or s["paused"] or s["closure"]:
+        return None
+    if pool_events.time_left(s) <= 0:
+        return "deadline"
+    meter = s["consumption"]
+    for key in s["guarded_limits"]:
+        count = meter[key]
+        if key == "model_calls":
+            count -= sum(1 for a in s["agents"].values()
+                         if a["state"] in ("running", "uncertain") and a.get("flight")
+                         and not a["flight"]["calls"])
+        if count >= meter["limits"][key]:
+            return key
+    return None
+
+
+def guard_turn(path, key, fid):
+    """Cancel only the exact metered TAL turn. Never retry an ambiguous interrupt."""
+    s = pool.read(path)
+    a = s["agents"][key]
+    f = a.get("flight", {})
+    if (not stop_reason(s) or a["source"] != "tal" or a.get("held")
+            or a["state"] not in ("running", "uncertain") or f.get("id") != fid
+            or f.get("budget_stop") or not f.get("turn") or f["number"] != a["turns"]):
+        return
+    session = checkpoint(path, key, a)
+    with swarm.Client(5) as c:
+        info = c.call("initialize", clientInfo=dict(name="tal_swarm", version="1"),
+                      capabilities=dict(experimentalApi=True))
+        if info["codexHome"] != str(swarm.HOME):
+            raise ValueError("wrong Codex home")
+        c.send(method="initialized")
+        meta = c.call("thread/read", threadId=session.tid, includeTurns=False)["thread"]
+        if meta["status"]["type"] != "active":
+            return
+        session.verify_identity(meta)
+        with pool.edit(path) as live:
+            actor = live["agents"][key]
+            active = actor.get("flight", {})
+            reason = stop_reason(live)
+            if (not reason or actor["state"] not in ("running", "uncertain") or actor["held"]
+                    or actor["source"] != "tal" or actor["turns"] != f["number"]
+                    or active.get("budget_stop") or any(active.get(k) != f[k] for k in
+                        ("id", "thread", "turn", "number", "scope", "session_turn"))):
+                return
+            checkpoint(path, key, actor)
+            active["budget_stop"] = dict(reason=reason, at=time.time(), status="requested")
+            live["events"].append(dict(actor=key, action="budget_stop", reason=reason,
+                                       dispatch=fid, at=time.time()))
+        c.call("turn/interrupt", threadId=session.tid, turnId=f["turn"])
+        with pool.edit(path) as live:
+            active = live["agents"][key].get("flight", {})
+            if active.get("id") == fid:
+                active["budget_stop"]["status"] = "acknowledged"
+
+
+def checkpoint_due(s, key, fid):
+    """A cooperative yield, never an instruction from another participant."""
+    a = s["agents"][key]
+    f = a.get("flight", {})
+    if (not s.get("short_turns") or a["source"] != "tal" or a["held"]
+            or a["state"] != "running" or a.get("testing") or f.get("id") != fid
+            or not f.get("turn") or f.get("yield_request") or f["number"] != a["turns"]
+            or s["paused"] or s["closure"] or pool_events.time_left(s) < 5 or stop_reason(s)):
+        return None
+    elapsed = time.time() - f["started"]
+    if elapsed >= 15 and pool.unread(s, key):
+        return "mail"
+    if f["calls"] >= 3 or elapsed >= 90:
+        return "slice"
+    return None
+
+
+def request_checkpoint(path, key, fid):
+    """Steer once on the original turn. Only a later dispatch confirms inbox delivery."""
+    s = pool.read(path)
+    if not checkpoint_due(s, key, fid):
+        return
+    a = s["agents"][key]
+    session = checkpoint(path, key, a)
+    turn = a["flight"]["turn"]
+    with swarm.Client(5) as c:
+        info = c.call("initialize", clientInfo=dict(name="tal_swarm", version="1"),
+                      capabilities=dict(experimentalApi=True))
+        if info["codexHome"] != str(swarm.HOME):
+            raise ValueError("wrong Codex home")
+        c.send(method="initialized")
+        meta = c.call("thread/read", threadId=session.tid, includeTurns=False)["thread"]
+        if meta["status"]["type"] != "active":
+            return
+        session.verify_identity(meta)
+        with pool.edit(path) as live:
+            reason = checkpoint_due(live, key, fid)
+            actor = live["agents"][key]
+            if not reason or actor["flight"]["turn"] != turn or checkpoint(path, key, actor).tid != session.tid:
+                return
+            actor["flight"]["yield_request"] = dict(at=time.time(), reason=reason, status="requested")
+            live["events"].append(dict(actor=key, checkpoint="yield_request", reason=reason,
+                                       dispatch=fid, at=time.time()))
+        text = ("有新的同伴消息，下一轮会提供原文。" if reason == "mail" else "本轮计算已持续一段时间。")
+        text += "请现在结束本次回复，别再调用工具。已有结论就 /done 交付；仍需验证可直接返回 /probe 和测试代码，或用一句公开笔记保留阶段发现。后续预算允许时从当前上下文继续。不必回复本提示。"
+        reply = c.call("turn/steer", threadId=session.tid, expectedTurnId=turn,
+                       input=[dict(type="text", text=text)])
+        if reply.get("turnId") != turn:
+            raise ValueError("unverified checkpoint acknowledgement")
+        with pool.edit(path) as live:
+            active = live["agents"][key].get("flight", {})
+            if active.get("id") == fid:
+                active["yield_request"]["status"] = "acknowledged"
+
+
 def monitor(path, reader=read_thread):
     if not flow.payload_for(path)["plan"].get("coordination"):
         return
@@ -192,7 +305,15 @@ def monitor(path, reader=read_thread):
         print("observer started", path.name, flush=True)
         traces = {}
         pending = {}
+        nudges = {}
         while True:
+            for fid, job in list(nudges.items()):
+                if job.done():
+                    del nudges[fid]
+                    try:
+                        job.result()
+                    except Exception as exc:
+                        print(fid, "checkpoint unverified", type(exc).__name__, file=sys.stderr, flush=True)
             for fid, (key, job) in list(pending.items()):
                 if job.done():
                     del pending[fid]
@@ -202,15 +323,27 @@ def monitor(path, reader=read_thread):
                     except Exception as exc:
                         print(key, "cannot verify reply", type(exc).__name__, file=sys.stderr, flush=True)
             s = pool.read(path)
-            if s["closure"] or s["paused"] or pool_events.time_left(s) < 1:
+            if s["closure"] or s["paused"]:
                 return
             detached = orphaned(path)
             s = pool.read(path)
+            # Timed-out turns can outlive both the recovery window and the driver.
+            # Continue accounting only. Never reopen the action replay window.
+            tails = {k for k, a in s["agents"].items() if s.get("guarded_limits")
+                     and a["source"] == "tal" and a["state"] == "uncertain"
+                     and a.get("flight", {}).get("turn") and not a["flight"].get("checking")
+                     and not a["flight"].get("budget_stop")}
             flights = {k: a["flight"] for k, a in s["agents"].items()
                        if a.get("flight", {}).get("turn")
-                       and (a["state"] == "running" or a["flight"].get("checking"))}
+                       and (a["state"] == "running" or a["flight"].get("checking") or k in tails)}
             checking = [k for k, f in flights.items() if f.get("checking")]
-            if detached and not checking:
+            if stop_reason(s):
+                for k, f in flights.items():
+                    try:
+                        guard_turn(path, k, f["id"])
+                    except Exception as exc:
+                        print(k, "budget stop unverified", type(exc).__name__, file=sys.stderr, flush=True)
+            if pool_events.time_left(s) < 1 or (detached and not checking and not tails):
                 return
             traces = {f["id"]: traces.get(f["id"]) or pool_events.Trace() for f in flights.values()}
             for k, f in flights.items():
@@ -232,10 +365,16 @@ def monitor(path, reader=read_thread):
                             active = live["agents"][k].get("flight", {})
                             if not live["closure"] and not live["paused"] and active.get("id") == f["id"]:
                                 trace.account(live, active)
+                    if not trace.done and f["id"] not in nudges and checkpoint_due(s, k, f["id"]):
+                        nudges[f["id"]] = readers.submit(request_checkpoint, path, k, f["id"])
+                    if k in tails and trace.done:
+                        tails.discard(k)
                     if k in checking:
                         pending[f["id"]] = (k, readers.submit(recover, path, k, reader, trace))
                 except Exception as exc:
                     print(k, "cannot verify turn", type(exc).__name__, file=sys.stderr, flush=True)
+            if detached and not checking and not tails:
+                return
             time.sleep(1)
 
 

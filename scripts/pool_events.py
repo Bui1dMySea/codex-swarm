@@ -237,6 +237,17 @@ class Link:
                 receipt["peers"] = {k: dict(number=v["number"], text=v["text"][:240])
                                     for k, v in updates[:6]}
                 meter["tools"] += 1
+                # Show the shared headroom on the accepted receipt, without a
+                # second tool request. Retries return this exact snapshot.
+                receipt["remaining"] = {name: max(0, limit - meter[name])
+                                        for name, limit in meter["limits"].items()
+                                        if limit is not None}
+                running = sum(a["state"] == "running" for a in s["agents"].values())
+                if (receipt["remaining"]["tools"] <= 2 * running
+                        or receipt["remaining"]["model_calls"] <= running):
+                    receipt["notice"] = "全队预算接近耗尽，请停止调用工具，直接交付已有发现。"
+                elif s.get("short_turns") and s["agents"][self.key]["source"] == "tal":
+                    receipt["notice"] = "已记录，请现在结束本次回复。交付用 /done，计算用 /probe，下一轮会带来最新消息。"
                 # Preview only. A truncated or lost tool response must never
                 # acknowledge the full message or advance the session cursor.
                 start = f.get("preview_through", f["through"])

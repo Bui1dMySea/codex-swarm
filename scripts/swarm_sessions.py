@@ -66,15 +66,19 @@ class Thread:
             os.fsync(f.fileno())
         os.replace(temp, self.file)
 
-    def verify(self, meta):
+    def verify_identity(self, meta):
         if (
             meta["id"] != self.tid
             or meta["ephemeral"] is not False
             or meta["cwd"] != str(self.cwd)
             or meta["modelProvider"] != self.data["scope"]["modelProvider"]
             or meta.get("model") not in (None, self.data["scope"]["model"])
-            or (meta.get("status") or {}).get("type") == "active"
         ):
+            raise RuntimeError("thread identity or state mismatch")
+
+    def verify(self, meta):
+        self.verify_identity(meta)
+        if (meta.get("status") or {}).get("type") == "active":
             raise RuntimeError("thread identity or state mismatch")
 
     def request(self, params):

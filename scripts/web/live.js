@@ -139,7 +139,9 @@ function poolScene(batch,r){
  const deliveries=r.messages.filter(m=>m.kind==='handoff').length;
  const revisions=(r.study?.history||[]).map(v=>{
    const source=v.note?r.notes[v.note-1]:r.messages[Number(v.message)-1];
-   return {...v,name:name(v.author),current:r.study[v.field].includes(v.number),text:source?.text||''}
+   const mark=r.study.withdrawals?.[v.number];
+   const text=(mark?'原作者已标记失效 · '+mark.reason+'\n\n':'')+(source?.text||'');
+   return {...v,name:name(v.author),current:r.study[v.field].includes(v.number),text}
  });
  return {pool:true,consumption:r.consumption,materials:r.materials,workflow:r.workflow,revisions,peerCount,deliveries,capacity:r.capacity??50,notes:(r.notes||[]).map(n=>({...n,author:ids.get(n.sender)})),preview:r.preview,title:batch.group.name,name:batch.title,teams,messages,end:r.closed,active:r.active,
   terminated:r.terminated,pauseLabel:r.paused&&!r.closed?'已暂停':'',goal:r.goal,findings:teams.filter(t=>t.conclusion).map(t=>t.leadName+' · '+t.conclusion)}

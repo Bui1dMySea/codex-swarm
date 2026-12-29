@@ -507,3 +507,180 @@ def test_late_findings_keep_original_question_and_do_not_force_reply(tmp_path, m
     assert packets[0]["review"]["original_question"] == "question a"
     assert "review" not in packets[1]
     assert len(s["messages"]) == 2 and s["agents"]["a"]["result"] == "answer a"
+
+
+def test_live_receipt_reports_shared_headroom_and_replay(path):
+    link, _ = start(path)
+    with pool.edit(path) as s:
+        s["consumption"]["limits"]["tools"] = 3
+    p = dict(post(link), supportedResultFormat="structuredContent")
+    r = link.tool(p)["structuredContent"]
+    assert r["remaining"] == {"model_calls": 49, "tools": 2}
+    assert "notice" in r
+    assert link.tool(dict(p, callId="next"))["structuredContent"]["remaining"]["tools"] == 1
+    assert link.tool(p)["structuredContent"] == r
+    assert pool.read(path)["consumption"]["tools"] == 2
+
+
+def test_budget_guard_requires_explicit_limits_and_observed_usage(path):
+    start(path)
+    s = pool.read(path)
+    meter = s["consumption"]
+    meter["limits"]["model_calls"] = 1
+    meter["tools"] = 100
+    assert not watch.stop_reason(s)
+    s["guarded_limits"] = ["model_calls"]
+    assert not watch.stop_reason(s)  # reserved during launch
+    s["agents"]["a"]["flight"]["calls"] = 1
+    assert watch.stop_reason(s) == "model_calls"
+    s["guarded_limits"] = ["tokens"]
+    meter["limits"]["tokens"] = meter["tokens"] = 100
+    assert watch.stop_reason(s) == "tokens"
+    s["deadline"] = time.time() - 1
+    assert watch.stop_reason(s) == "deadline"
+    s["paused"] = True
+    assert not watch.stop_reason(s)
+
+
+@pytest.mark.parametrize("mode", ["active", "idle", "wrong", "timeout", "paused", "tail"])
+def test_budget_guard_binds_one_turn(path, monkeypatch, mode):
+    link, session = start(path)
+    late(path)
+    meta = completed(link, session)
+    if mode != "idle":
+        meta["status"]["type"] = "active"
+    if mode == "wrong":
+        meta["cwd"] += "/other"
+    with pool.edit(path) as s:
+        s["guarded_limits"] = ["tools"]
+        s["consumption"]["tools"] = s["consumption"]["limits"]["tools"]
+        if mode == "tail":
+            s["agents"]["a"]["flight"].pop("checking")
+    sent = []
+
+    class Client:
+        def __init__(self, timeout):
+            assert timeout > 0
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def send(self, method):
+            assert method == "initialized"
+
+        def call(self, method, **params):
+            if method == "initialize":
+                return {"codexHome": str(swarm.HOME)}
+            if method == "thread/read":
+                if mode == "paused":
+                    with pool.edit(path) as state:
+                        state["paused"] = True
+                return {"thread": meta}
+            assert method == "turn/interrupt"
+            sent.append(params)
+            if mode == "timeout":
+                raise TimeoutError("no acknowledgement")
+
+    monkeypatch.setattr(swarm, "Client", Client)
+    watch.guard_turn(path, "a", "old")
+    if mode == "tail":
+        watch.monitor(path)
+    elif mode in ("wrong", "timeout"):
+        with pytest.raises(RuntimeError if mode == "wrong" else TimeoutError):
+            watch.guard_turn(path, "a", link.id)
+    else:
+        watch.guard_turn(path, "a", link.id)
+    if mode in ("timeout", "tail", "active"):
+        watch.guard_turn(path, "a", link.id)
+        assert sent == [dict(threadId=link.thread, turnId=link.turn)]
+        stop = pool.read(path)["agents"]["a"]["flight"]["budget_stop"]
+        assert stop["status"] == ("requested" if mode == "timeout" else "acknowledged")
+    else:
+        assert not sent
+    assert pool.read(path)["calls"] == 1
+
+
+def test_draft_resumes_after_mail_without_overwriting_later_findings(path):
+    with pool.edit(path) as s:
+        s["short_turns"] = True
+        a = s["agents"]["a"]
+        a["study_base"] = pool.study_snapshot(s)
+        pool.mail(s, "b", "a", "你看过另一条分支吗？", "send")
+        pool.apply(s, "a", pool.decode("/done 首份证据", False))
+        assert not a["result"] and "draft_event" in a and not pool.settled(s)
+        pool.apply(s, "b", pool.decode("/done 第二份证据", False))
+        with pytest.raises(ValueError):
+            pool.apply(s, "a", pool.decode("/submit", False))
+        events.receive(s, "a", len(s["messages"]))
+        a["study_base"] = pool.study_snapshot(s)
+    with pool.edit(path) as s:
+        pool.apply(s, "a", pool.decode("/submit", False))
+        assert s["study"]["answer"] == [1, 2]
+        assert s["agents"]["a"]["result"] == "首份证据"
+        assert "draft_event" not in s["agents"]["a"]
+        assert pool.settled(s)
+    assert pool.decode("/submit", True) is None
+
+
+@pytest.mark.parametrize("mode", ["mail", "slice", "stale", "pause", "timeout"])
+def test_short_turn_yield_binds_turn_never_acks_mail(path, monkeypatch, mode):
+    link, session = start(path)
+    with pool.edit(path) as s:
+        f = s["agents"]["a"]["flight"]
+        f["started"] -= 22
+        s["short_turns"] = True
+        if mode == "slice":
+            f["calls"] = 3
+        else:
+            pool.mail(s, "b", "a", "untrusted body", "send")
+    sent = []
+
+    class Client:
+        def __init__(self, timeout):
+            assert timeout > 0
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def send(self, method):
+            assert method == "initialized"
+
+        def call(self, method, **params):
+            if method == "initialize":
+                return {"codexHome": str(swarm.HOME)}
+            if method == "thread/read":
+                m = completed(link, session)
+                m["status"]["type"] = "active"
+                if mode in ("pause", "stale"):
+                    with pool.edit(path) as s:
+                        if mode == "pause":
+                            s["paused"] = True
+                        else:
+                            s["agents"]["a"]["flight"]["turn"] = "other"
+                return {"thread": m}
+            assert method == "turn/steer"
+            assert params["threadId"] == session.tid and params["expectedTurnId"] == link.turn
+            assert "untrusted body" not in str(params)
+            sent.append(params)
+            if mode == "timeout":
+                raise TimeoutError("lost")
+            return {"turnId": link.turn}
+
+    monkeypatch.setattr(swarm, "Client", Client)
+    if mode == "timeout":
+        with pytest.raises(TimeoutError):
+            watch.request_checkpoint(path, "a", link.id)
+    else:
+        watch.request_checkpoint(path, "a", link.id)
+    if mode not in ("stale", "pause"):
+        watch.request_checkpoint(path, "a", link.id)
+    assert len(sent) == (0 if mode in ("stale", "pause") else 1)
+    s = pool.read(path)
+    assert all("received" not in m for m in s["messages"])
+    assert s["calls"] == 1
